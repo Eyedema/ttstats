@@ -15,7 +15,10 @@ paths:
 - `ScheduledMatchConvertView.form_valid()` sets `match.championship` when
   converting a championship scheduled match.
 - `check_completion()` moves to `completed` when all scheduled matches are
-  converted and confirmed.
+  converted and confirmed. **Two callers, both needed**: the
+  `MatchConfirmation` post_save, and `handle_match_completion` for a match
+  confirmed as it finishes (the auto-confirm `bulk_create`, or no verified
+  player at all), which fires no confirmation signal.
 - Round-robin pairing is pure (`round_robin_rounds`, `round_robin_double_rounds`
   in `championship_scheduling.py`): circle method, home + away.
 - Entrants are `ChampionshipEntry` + `ChampionshipEntryMember`. The denormalized
