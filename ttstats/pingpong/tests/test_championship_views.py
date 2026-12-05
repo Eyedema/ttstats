@@ -352,6 +352,48 @@ class TestChampionshipStartView:
         champ.refresh_from_db()
         assert champ.status == Championship.Status.REGISTRATION  # Should NOT have changed
 
+    def _stale_copy_served(self, monkeypatch, champ):
+        """Serve the view a copy of ``champ`` loaded now, still in
+        registration, the way the second of two near-simultaneous POSTs
+        holds one while the first is starting the championship."""
+        from pingpong import views
+
+        def read_before_the_other_commit(*args, **kwargs):
+            stale = Championship.objects.get(pk=champ.pk)
+            stale.status = Championship.Status.REGISTRATION
+            return stale
+
+        monkeypatch.setattr(views, "get_object_or_404", read_before_the_other_commit)
+
+    def test_a_second_start_does_not_rebuild_the_schedule(self, monkeypatch):
+        player = _player_with_verified_user()
+        _, teams = _make_participants(3)
+        champ = ChampionshipFactory(created_by=player, with_participants=teams)
+        client = _auth_client(player.user)
+        url = reverse("pingpong:championship_start", args=[champ.pk])
+
+        self._stale_copy_served(monkeypatch, champ)
+        client.post(url)  # the first tap starts it
+        first = set(ScheduledMatch.all_objects.filter(championship=champ).values_list("pk", flat=True))
+
+        client.post(url)  # the second tap read "registration" before the first committed
+
+        after = set(ScheduledMatch.all_objects.filter(championship=champ).values_list("pk", flat=True))
+        assert after == first  # same rows: not deleted and regenerated, not doubled
+        champ.refresh_from_db()
+        assert champ.status == Championship.Status.SCHEDULED
+
+    def test_a_failed_schedule_leaves_registration_open(self, monkeypatch):
+        player = _player_with_verified_user()
+        _, teams = _make_participants(3)
+        champ = ChampionshipFactory(created_by=player, with_participants=teams)
+        monkeypatch.setattr(Championship, "generate_schedule", lambda self: False)
+
+        _auth_client(player.user).post(reverse("pingpong:championship_start", args=[champ.pk]))
+
+        champ.refresh_from_db()
+        assert champ.status == Championship.Status.REGISTRATION
+
     def test_start_requires_minimum_participants(self):
         player = _player_with_verified_user()
         team = _singles_team(player)

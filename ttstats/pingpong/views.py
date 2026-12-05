@@ -2833,17 +2833,26 @@ class ChampionshipStartView(LoginRequiredMixin, View):
             messages.error(request, "Need at least 2 participants to start championship")
             return redirect('pingpong:championship_detail', pk=pk)
 
-        # Generate schedule
-        if championship.generate_schedule():
-            championship.status = Championship.Status.SCHEDULED
-            championship.save()
-            messages.success(
-                request,
-                f"Championship started! Generated {championship.scheduled_matches.count()} matches."
-            )
-        else:
-            messages.error(request, "Failed to generate championship schedule")
+        with transaction.atomic():
+            # Claim the start with a conditional update: of two near-simultaneous
+            # POSTs (a double tap) only one moves the row out of registration;
+            # the status checked above may already be stale.
+            claimed = Championship.objects.filter(
+                pk=championship.pk, status=Championship.Status.REGISTRATION
+            ).update(status=Championship.Status.SCHEDULED)
+            if not claimed:
+                messages.error(request, "Championship is not in registration phase")
+                return redirect('pingpong:championship_detail', pk=pk)
 
+            if not championship.generate_schedule():
+                transaction.set_rollback(True)  # undo the claim: still in registration
+                messages.error(request, "Failed to generate championship schedule")
+                return redirect('pingpong:championship_detail', pk=pk)
+
+        messages.success(
+            request,
+            f"Championship started! Generated {championship.scheduled_matches.count()} matches."
+        )
         return redirect('pingpong:championship_detail', pk=pk)
 
 
