@@ -413,6 +413,67 @@ class TestCheckCompletion:
 
 
 @pytest.mark.django_db
+class TestChampionshipCompletesFromItsLastMatch:
+    """Nobody calls check_completion() by hand in production: the last match
+    finishing (and being confirmed) must close the championship, whichever
+    way that match gets confirmed."""
+
+    def _championship(self, verified_count):
+        """Two entrants; the first ``verified_count`` have verified emails."""
+        players, teams = _make_participants(2)
+        for p in players[:verified_count]:
+            p.user.profile.email_verified = True
+            p.user.profile.save()
+        champ = ChampionshipFactory(status=Championship.Status.IN_PROGRESS, with_participants=teams)
+        champ.generate_schedule()
+        return champ
+
+    def _play_all(self, champ):
+        """Convert each scheduled match (linked first, as the convert view
+        does), then enter games until it has a winner."""
+        matches = []
+        for sm in ScheduledMatch.all_objects.filter(championship=champ):
+            match = MatchFactory(
+                team1_players=list(sm.side1_players),
+                team2_players=list(sm.side2_players),
+                championship=champ, match_type="tournament",
+            )
+            sm.match = match
+            sm.save()
+            for n in (1, 2, 3):
+                GameFactory(match=match, game_number=n, team1_score=11, team2_score=5)
+            matches.append(match)
+        return matches
+
+    def _status(self, champ):
+        champ.refresh_from_db()
+        return champ.status
+
+    def test_auto_confirmed_last_match_completes_it(self):
+        # One side all unverified: each match auto-confirms via bulk_create,
+        # which fires no MatchConfirmation signal.
+        champ = self._championship(verified_count=1)
+        self._play_all(champ)
+        assert self._status(champ) == Championship.Status.COMPLETED
+
+    def test_last_match_with_no_verified_players_completes_it(self):
+        # Nobody verified: the match counts as confirmed with no rows at all.
+        champ = self._championship(verified_count=0)
+        self._play_all(champ)
+        assert self._status(champ) == Championship.Status.COMPLETED
+
+    def test_verified_players_still_have_to_confirm(self):
+        champ = self._championship(verified_count=2)
+        matches = self._play_all(champ)
+        assert self._status(champ) == Championship.Status.IN_PROGRESS
+
+        for match in matches:
+            match.refresh_from_db()
+            confirm_match(match)
+        assert self._status(champ) == Championship.Status.COMPLETED
+
+
+@pytest.mark.django_db
 class TestGeneratedScheduleParticipants:
     """generate_schedule uses bulk_create, which does not fire post_save --
     so the participant rows the save hook normally writes have to be built
