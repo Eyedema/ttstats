@@ -481,6 +481,7 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
 
         player = self.get_object()
         page = self.request.GET.get('page', 1)
+        context['can_edit'] = player.user_can_edit(self.request.user)
 
         # Try cache for aggregate stats (10 minute TTL)
         # Namespaced by the player's own club: these are that player's stats,
@@ -958,6 +959,12 @@ class PlayerUpdateView(LoginRequiredMixin, UpdateView):
     model = Player
     template_name = "pingpong/player_form.html"
     fields = ["name", "nickname", "playing_style", "notes"]
+
+    def get_object(self, queryset=None):
+        obj = super().get_object(queryset)
+        if not obj.user_can_edit(self.request.user):
+            raise PermissionDenied
+        return obj
 
     def get_success_url(self):
         return reverse_lazy("pingpong:player_detail", kwargs={"pk": self.object.pk})
