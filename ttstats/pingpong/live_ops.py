@@ -471,10 +471,11 @@ def _point(
         # were a normal match.
         _write_state(match, op, scorer, None, is_live=False)
         match.is_live = False
-        # Hand off to the existing match_confirm flow: running the live
-        # scoreboard implicitly attests the score, so the scorekeeper is
-        # confirmed in one step and lands on match_detail. The other player
-        # still confirms via the email they receive from the post-save signal.
+        # Hand off to match_confirm, which on a GET only forwards to
+        # match_detail. The phone that sent this winning point is confirmed
+        # by the view inside this POST (views._confirm_completing_scorer);
+        # the other player confirms on match_detail or from the email the
+        # post-save signal sends.
         redirect_url = reverse("pingpong:match_confirm", args=[match.pk])
     else:
         _write_state(match, op, scorer, new_state)

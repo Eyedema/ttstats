@@ -1823,24 +1823,34 @@ class PlayerRegistrationView(CreateView):
         return super().form_invalid(form)
 
 
+def _confirm_as_participant(match, player) -> bool:
+    """Record ``player``'s agreement with the result; False if not in the match."""
+    if not match.participants.filter(player=player).exists():
+        return False
+    # get_or_create: confirming twice is a no-op, never a second row.
+    MatchConfirmation.objects.get_or_create(match=match, player=player)
+    return True
+
+
 @login_required
 def match_confirm(request, pk):
-    """Allow a player to confirm a match"""
+    """Allow a player to confirm a match.
+
+    Only a POST confirms: a GET has no CSRF check, so a link or an <img> on
+    any page could otherwise agree to a result on the viewer's behalf. A GET
+    (the live scoreboard's hand-off, an old bookmark) goes to the match page,
+    whose Confirm button posts here.
+    """
     match = get_object_or_404(Match, pk=pk)
+    if request.method != "POST":
+        return redirect("pingpong:match_detail", pk=pk)
 
     try:
         user_player = Player.objects.get(user=request.user)
 
-        # Verify the player belongs to one of the two teams
-        if not match.participants.filter(player=user_player).exists():
+        if not _confirm_as_participant(match, user_player):
             messages.error(request, "You are not a player in this match.")
             return redirect("pingpong:match_detail", pk=pk)
-
-        # Create confirmations (does not duplicate existing ones)
-        MatchConfirmation.objects.get_or_create(
-            match=match,
-            player=user_player
-        )
 
         messages.success(request, "You have confirmed this match!")
     except Player.DoesNotExist:
@@ -3162,6 +3172,21 @@ def _classify_seq(applied: int, seq: int) -> str:
     return "apply"
 
 
+def _confirm_completing_scorer(match: Match, caller: _LiveCaller) -> None:
+    """The phone that sent the winning point attests the score.
+
+    This runs inside that op's POST (CSRF-checked), never on the GET of
+    match_confirm the client then navigates to. Its own savepoint, and
+    failures are logged: like the point log, scoring wins over recording, and
+    the player can still tap Confirm on the match page.
+    """
+    try:
+        with transaction.atomic():
+            _confirm_as_participant(match, caller.player)
+    except Exception:
+        logger.exception("Could not confirm match %s for its scorer", match.pk)
+
+
 def _completion_redirect(match: Match) -> str | None:
     """Where a client learning that the match finished should go next."""
     if not match.is_live and match.winner_side is not None:
@@ -3212,6 +3237,8 @@ def _apply_op(match: Match, caller: _LiveCaller, op: dict) -> JsonResponse:
     )
     if not result.applied:
         return _op_error(match, caller, op.get("seq"), result.error, result.status)
+    if result.redirect_url:
+        _confirm_completing_scorer(match, caller)
     return JsonResponse(
         _scoreboard_payload(match, caller=caller, redirect_url=result.redirect_url)
     )
@@ -3762,6 +3789,8 @@ class LiveSyncView(LoginRequiredMixin, View):
             if not result.applied:
                 rejected = {"seq": op["seq"], "error": result.error}
                 break
+            if result.redirect_url:
+                _confirm_completing_scorer(match, caller)
 
         payload = _scoreboard_payload(
             match, caller=caller, redirect_url=_completion_redirect(match)
