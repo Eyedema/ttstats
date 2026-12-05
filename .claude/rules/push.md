@@ -28,6 +28,10 @@ raises). `notifications.py` is the vocabulary (what each event says, to whom).
 - **Registering the worker and supporting push are different capabilities.**
   iOS exposes `PushManager` only after install. `push.js` splits `swSupported`
   from `pushSupported`; don't re-merge them.
+- **The endpoint is untrusted input that this server POSTs to.**
+  `push.is_push_endpoint` (https, a DNS name, not localhost or an IP literal)
+  gates it twice: `PushSubscribeView` refuses it (400) and
+  `send_to_subscription` never posts to, and prunes, a stored row that fails.
 - **Push preferred, email as fallback.** Every `notify_*` returns the Player ids
   it reached; callers email the rest. A muted preference or failed send falls
   back to email.

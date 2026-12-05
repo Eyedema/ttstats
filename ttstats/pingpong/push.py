@@ -16,8 +16,10 @@ Nothing in here is allowed to raise into a caller. A dead push service must
 never be able to fail a match save.
 """
 
+import ipaddress
 import json
 import logging
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.utils import timezone
@@ -59,6 +61,29 @@ def build_payload(*, title, body, url, kind, tag=None):
     }
 
 
+def is_push_endpoint(url):
+    """Whether ``url`` can be a browser's push endpoint.
+
+    The endpoint comes from the client and this server POSTs to it, so it
+    must not be an address a user picked (http, an IP literal, localhost).
+    Browsers only ever hand out https URLs on a push service's DNS name.
+    """
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+    except ValueError:
+        return False
+    if parts.scheme != 'https' or not host or host == 'localhost':
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return False
+
+
 def send_to_subscription(subscription, payload):
     """Deliver one payload to one device. Returns True on success.
 
@@ -67,6 +92,13 @@ def send_to_subscription(subscription, payload):
     "reachable" to the email-fallback check.
     """
     if not webpush_enabled():
+        return False
+
+    if not is_push_endpoint(subscription.endpoint):
+        # Stored before subscribe validated it: never POST there, and drop it
+        # so the user does not look reachable by push.
+        logger.warning("Pruning push subscription %s: not a push endpoint", subscription.pk)
+        subscription.delete()
         return False
 
     # Imported lazily: pywebpush pulls in cryptography and http_ece, and this
