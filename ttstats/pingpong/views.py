@@ -3878,6 +3878,8 @@ def _subscription_from_request(request):
 
     if not endpoint or not p256dh or not auth:
         raise ValueError("Subscription must have an endpoint and both keys")
+    if not push.is_push_endpoint(endpoint):
+        raise ValueError("Endpoint must be an https URL on a push service")
     return endpoint, p256dh, auth
 
 

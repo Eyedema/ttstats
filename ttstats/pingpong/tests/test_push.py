@@ -114,6 +114,45 @@ class TestPushSubscriptionModel:
             make_subscription(UserFactory())
 
 
+class TestIsPushEndpoint:
+    @pytest.mark.parametrize('url', [
+        'https://fcm.googleapis.com/fcm/send/abc',
+        'https://updates.push.services.mozilla.com/wpush/v2/abc',
+        'https://web.push.apple.com/abc',
+        'https://wns2-par02p.notify.windows.com/w/?token=abc',
+    ])
+    def test_accepts_real_push_services(self, url):
+        assert push.is_push_endpoint(url) is True
+
+    @pytest.mark.parametrize('url', [
+        'http://fcm.googleapis.com/fcm/send/abc',
+        'https://192.168.1.10/abc',
+        'https://[::1]/abc',
+        'https://localhost:8000/abc',
+        'https:///abc',
+        '',
+        None,
+        42,
+    ])
+    def test_refuses_anything_else(self, url):
+        assert push.is_push_endpoint(url) is False
+
+
+@pytest.mark.django_db
+class TestSendRefusesAStoredBadEndpoint:
+    @with_vapid
+    def test_never_posts_and_prunes_the_row(self):
+        # A row stored before subscribe validated the endpoint.
+        sub = make_subscription(UserFactory(), endpoint='http://redis:6379/')
+
+        with patch('pywebpush.webpush') as mock_webpush:
+            result = push.send_to_subscription(sub, {'title': 'hi'})
+
+        assert result is False
+        assert not mock_webpush.called
+        assert not PushSubscription.objects.filter(pk=sub.pk).exists()
+
+
 class TestWebpushEnabled:
     def test_false_without_keys(self):
         with override_settings(VAPID_PUBLIC_KEY='', VAPID_PRIVATE_KEY=''):

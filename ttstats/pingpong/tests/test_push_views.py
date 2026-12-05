@@ -318,6 +318,30 @@ class TestPushSubscribeView:
         assert response.status_code == 400
         assert PushSubscription.objects.count() == 0
 
+    @pytest.mark.parametrize('endpoint', [
+        'http://push.example.com/abc',          # plain http: any internal service
+        'https://127.0.0.1/abc',                # IP literal
+        'https://10.0.0.5:8000/abc',
+        'https://[::1]/abc',
+        'https://localhost/abc',
+        'ftp://push.example.com/abc',
+        'not a url',
+        12345,                                  # not even a string
+    ])
+    def test_rejects_an_endpoint_that_is_not_a_push_service(self, client, endpoint):
+        # The server POSTs to this URL later: a user must not be able to
+        # point it at an address of their choosing.
+        logged_in(client)
+
+        response = client.post(
+            reverse('pingpong:push_subscribe'),
+            data=json.dumps({**SUBSCRIPTION_JSON, 'endpoint': endpoint}),
+            content_type='application/json',
+        )
+
+        assert response.status_code == 400
+        assert PushSubscription.objects.count() == 0
+
     def test_rejects_malformed_json(self, client):
         logged_in(client)
 
