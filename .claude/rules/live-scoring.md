@@ -222,6 +222,12 @@ club check run **before** any wait; `last_seen_at` is still stamped.
 - A finished match's `redirect_url` is **match_confirm**, as `live_sync`'s
   (KAN-153: the phone that did not tap the final point learns it here);
   match_detail only for a match closed without a winner.
+- **A GET of match_confirm never confirms**: it redirects to match_detail,
+  whose Confirm button POSTs (a GET has no CSRF check, so a link could
+  agree to a result for the viewer). The phone that sends the winning point
+  is confirmed inside that op's POST (`views._confirm_completing_scorer`,
+  both `_apply_op` and `live_sync`), in its own savepoint: a failure is
+  logged and never loses the point. The other phone confirms on match_detail.
 - `since != rev`: 200 at once. `since == rev` without `wait=1` (or on a
   finished match): **204, no body**.
 - `wait=1`: held up to `settings.LIVE_LONGPOLL_WAIT` (20 s), then 204. The
@@ -461,7 +467,8 @@ false nothing below runs and the page sends no long-poll (e2e asserts it).
   (host `user.json`, guest `e2e-partner`, `partner.json`), each test opens
   its own lobby and finishes its match. A new context needs an explicit
   empty `storageState` to be anonymous (the runner injects the project's).
-  Offline via `offline-proxy.js`; the guest's match_confirm is stubbed (a GET
-  confirms) so these matches stay unconfirmed. `settings/e2e.py` shortens
+  Offline via `offline-proxy.js`; only the phone sending the winning point is
+  confirmed, so these matches stay unconfirmed (the guest's match_confirm
+  landing is still stubbed). `settings/e2e.py` shortens
   the hold (6 s) and presence (6 / 20 s), env-tunable, and turns rate limits
   off (repeated join and login); the limits are pytest's.

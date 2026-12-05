@@ -910,13 +910,17 @@ class TestSharedScoringIntegration:
             reverse("pingpong:live_state", args=[match.pk])
         ).json()["redirect_url"]
 
-        # 7. Confirmations behave as today: both verified, each confirms.
+        # 7. Both verified, each confirms. The host's winning point attested
+        #    the score; both phones' landing on match_confirm (a GET) only
+        #    hands them on to the match page, where the guest confirms.
         match = Match.all_objects.get(pk=match.pk)
         assert match.winner_side == Side.ONE
         assert (match.team1_score, match.team2_score) == (1, 0)
         for client in (host_client, guest_client):
             resp = client.get(confirm_url)
             assert resp.url == reverse("pingpong:match_detail", args=[match.pk])
+        assert MatchConfirmation.objects.filter(match=match).count() == 1
+        guest_client.post(confirm_url)
         assert MatchConfirmation.objects.filter(match=match).count() == 2
         assert Match.all_objects.get(pk=match.pk).is_confirmed is True
         assert match.club == club

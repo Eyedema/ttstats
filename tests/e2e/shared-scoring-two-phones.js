@@ -15,10 +15,11 @@ const { startOfflineProxy } = require('./offline-proxy');
  * What these prove that pytest and the JS fakes cannot: two real clients,
  * their long-polls and outboxes, against the real server.
  *
- *   - The guest never confirms the result: its navigation to match_confirm is
- *     answered by a stub, so these matches stay unconfirmed and out of every
- *     table the season and rating specs read (a GET of match_confirm
- *     confirms).
+ *   - These matches stay unconfirmed and out of every table the season and
+ *     rating specs read: only the phone that sends the winning point is
+ *     confirmed (inside that POST), and a GET of match_confirm writes
+ *     nothing. The guest's landing on match_confirm is still answered by a
+ *     stub.
  *   - Offline is the offline proxy, never context.setOffline() (KAN-76:
  *     WebKit fails requests before they reach the network layer).
  *   - The e2e server's hold and presence thresholds are short

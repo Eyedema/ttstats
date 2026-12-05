@@ -12,9 +12,16 @@ from django.urls import reverse
 
 from pingpong import live_scoring as ls
 from pingpong import point_rollups
-from pingpong.models import Game, Match, MatchPointSummary, PointEvent, Side
+from pingpong.models import (
+    Game,
+    Match,
+    MatchConfirmation,
+    MatchPointSummary,
+    PointEvent,
+    Side,
+)
 
-from .conftest import PlayerFactory
+from .conftest import PlayerFactory, live_match
 from .test_point_fidelity import (
     _make_live_match,
     deliver,
@@ -165,11 +172,11 @@ class TestCompletionInsideABatch:
         _sync(client, match, self._match_point_then_two_more())
         _sync(client, match, self._match_point_then_two_more())
 
-        # The live scorekeeper attests the score; the opponent confirms.
+        # The live scorekeeper attested the score with the winning point;
+        # the opponent confirms (a POST: a GET of match_confirm writes nothing).
         match = Match.all_objects.get(pk=match.pk)
-        client.get(reverse("pingpong:match_confirm", args=[match.pk]))
         opponent = match.side2_players[0]
-        auth_client(opponent.user).get(reverse("pingpong:match_confirm", args=[match.pk]))
+        auth_client(opponent.user).post(reverse("pingpong:match_confirm", args=[match.pk]))
 
         match.refresh_from_db()
         assert match.is_confirmed
@@ -194,6 +201,74 @@ class TestCompletionInsideABatch:
         assert data["redirect_url"] == reverse("pingpong:match_confirm", args=[match.pk])
         assert data["rejected"] == {"seq": 24, "error": "match complete"}
         assert match_record(match) == before
+
+
+@pytest.mark.django_db
+class TestCompletionConfirmsTheScorer:
+    """The phone that sends the winning point attests the score inside that
+    (CSRF-checked) POST; nobody is confirmed by a GET of match_confirm."""
+
+    def _points(self, side, seqs):
+        return [{"seq": s, "type": "point", "side": side} for s in seqs]
+
+    def test_single_op_completion_confirms_the_scorer_only(self, auth_client):
+        match = live_match(best_of=1, started=True)
+        host, opponent = match.side1_players[0], match.side2_players[0]
+        client = auth_client(host.user)
+        for seq in range(1, 12):
+            resp = client.post(
+                reverse("pingpong:live_point", args=[match.pk]),
+                data=json.dumps({"side": "team1", "seq": seq}),
+                content_type="application/json",
+            )
+        assert resp.json()["is_match_complete"] is True
+        confirmed = set(MatchConfirmation.objects.filter(match=match).values_list("player", flat=True))
+        assert confirmed == {host.pk}
+        assert opponent.pk not in confirmed
+
+    def test_batch_completion_confirms_the_scorer_once(self, auth_client):
+        match = live_match(best_of=1, started=True)
+        host = match.side1_players[0]
+        client = auth_client(host.user)
+        ops = self._points("team1", range(1, 12))
+        _sync(client, match, ops)
+        _sync(client, match, ops)  # a re-sent batch confirms nothing new
+        assert list(
+            MatchConfirmation.objects.filter(match=match).values_list("player", flat=True)
+        ) == [host.pk]
+
+    def test_shared_match_confirms_only_the_phone_that_finished_it(self, auth_client):
+        match = live_match(best_of=1, started=True, shared=True)
+        host, guest = match.side1_players[0], match.side2_players[0]
+        _sync(auth_client(guest.user), match, self._points("team2", [1, 2]))
+        _sync(auth_client(host.user), match, self._points("team1", range(1, 12)))
+
+        confirmed = set(MatchConfirmation.objects.filter(match=match).values_list("player", flat=True))
+        assert confirmed == {host.pk}
+
+        # The guest learns of the end and lands on match_confirm: a GET, so
+        # it only hands them on to the match page, where they confirm.
+        guest_client = auth_client(guest.user)
+        resp = guest_client.get(reverse("pingpong:match_confirm", args=[match.pk]))
+        assert resp.url == reverse("pingpong:match_detail", args=[match.pk])
+        assert not MatchConfirmation.objects.filter(match=match, player=guest).exists()
+        guest_client.post(reverse("pingpong:match_confirm", args=[match.pk]))
+        assert Match.all_objects.get(pk=match.pk).is_confirmed is True
+
+    def test_a_failing_confirmation_never_loses_the_winning_point(self, auth_client, monkeypatch):
+        from pingpong import views
+
+        def broken(*args, **kwargs):
+            raise RuntimeError("confirmation write failed")
+
+        monkeypatch.setattr(views, "_confirm_as_participant", broken)
+        match = live_match(best_of=1, started=True)
+        client = auth_client(match.side1_players[0].user)
+        resp = _sync(client, match, self._points("team1", range(1, 12)))
+        assert resp.status_code == 200
+        match = Match.all_objects.get(pk=match.pk)
+        assert match.winner_side == Side.ONE
+        assert not MatchConfirmation.objects.filter(match=match).exists()
 
 
 @pytest.mark.django_db

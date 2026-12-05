@@ -1453,6 +1453,26 @@ class TestMatchConfirm:
         resp = c.post(reverse("pingpong:match_confirm", args=[m.pk]))
         assert resp.status_code == 302  # redirects with error message
 
+    def test_get_does_not_confirm(self):
+        """A GET carries no CSRF check: a link or <img> must not confirm."""
+        u, p = _verified_user_with_player()
+        other = PlayerFactory(with_user=True)
+        m = MatchFactory(player1=p, player2=other)
+        resp = _login_client(u).get(reverse("pingpong:match_confirm", args=[m.pk]))
+        assert resp.status_code == 302
+        assert resp.url == reverse("pingpong:match_detail", args=[m.pk])
+        assert not m.confirmations.filter(pk=p.pk).exists()
+
+    def test_post_without_csrf_token_is_refused(self):
+        u, p = _verified_user_with_player()
+        other = PlayerFactory(with_user=True)
+        m = MatchFactory(player1=p, player2=other)
+        c = Client(enforce_csrf_checks=True)
+        c.force_login(u)
+        resp = c.post(reverse("pingpong:match_confirm", args=[m.pk]))
+        assert resp.status_code == 403
+        assert not m.confirmations.filter(pk=p.pk).exists()
+
 
 # ===========================================================================
 # ScheduledMatchCreateView
