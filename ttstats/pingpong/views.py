@@ -51,7 +51,7 @@ from . import cache_utils
 from .managers import scope_to_active_club
 from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, format_side_label, NotificationKind, NotificationPreference, PushSubscription
 from .emails import send_scheduled_match_email, send_passkey_deleted_email
-from .services import confirm_as_participant, confirm_finisher, create_live_match, set_match_sides, set_scheduled_match_sides
+from .services import confirm_as_participant, confirm_finisher, create_live_match, create_rematch, set_match_sides, set_scheduled_match_sides
 
 try:
     from django_otp_webauthn.models import WebAuthnCredential
@@ -1328,6 +1328,27 @@ class MatchCreateView(LoginRequiredMixin, CreateView):
         set_match_sides(self.object, *self._sides)
         self.object.save()  # recompute now that the sides exist
         return response
+
+
+@login_required
+@require_POST
+def match_rematch(request, pk):
+    """Play a finished match again (KAN-127); ``live=1`` opens the scoreboard.
+
+    A player action: staff who can see the match but did not play in it get
+    a 403. Outsiders, and staff of another club, get the manager's 404.
+    """
+    source = get_object_or_404(Match, pk=pk)
+    player = next((p for p in source.all_players if p.user_id == request.user.pk), None)
+    if player is None:
+        raise PermissionDenied("Only its players can start a rematch.")
+    if not source.is_rematchable:
+        raise Http404("This match cannot be replayed.")
+
+    match = create_rematch(source, by=player, live=request.POST.get("live") == "1")
+    if match.is_live:
+        return redirect("pingpong:live_scoreboard", pk=match.pk)
+    return redirect("pingpong:match_detail", pk=match.pk)
 
 
 class MatchUpdateView(LoginRequiredMixin, UpdateView):

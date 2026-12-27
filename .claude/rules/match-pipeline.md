@@ -37,6 +37,15 @@ a ceiling and the slope, and the slope is the one that matters.
   scoped manager raises `DoesNotExist` for a match the viewer can't see and
   skips the pipeline). `save()` updates the recorded value afterwards.
 
+## Rematch (KAN-127)
+
+- **`services.create_rematch` is the only way to replay a match**, and
+  `Match.is_rematchable` the only statement of which matches allow it (winner,
+  no championship, both sides complete). Buttons must ask it, not re-derive it.
+- It is idempotent for two minutes, under a row lock on the source. **Query
+  rematches with `Match.all_objects.filter(rematch_of=...)`**: the `rematches`
+  accessor uses the default manager and hides live ones.
+
 ## Achievements
 
 - **`achievements.PlayerContext` is built once per player** and passed to every
