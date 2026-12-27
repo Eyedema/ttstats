@@ -97,6 +97,30 @@ def check_queryset_scope(queryset, club, club_lookup, source):
         )
 
 
+class DropEmptyExceptionFilter(logging.Filter):
+    """Drop `logger.exception(None)`: an exception report with no exception.
+
+    django-otp-webauthn 0.3's `rewrite_exceptions` logs on every exit, not only
+    on a failure, so each successful passkey login or registration was an ERROR
+    reading "None" -- and therefore a Sentry event. A real ceremony failure
+    carries its exception as the message and passes through.
+    """
+
+    def filter(self, record):
+        return record.msg is not None
+
+
+def silence_passkey_success_errors():
+    """Attach the filter to the library's logger (once, however often called).
+
+    On the logger, not a handler: Sentry's logging integration does not go
+    through our handlers, but a logger's own filters run before it.
+    """
+    passkey_logger = logging.getLogger("django_otp_webauthn")
+    if not any(isinstance(f, DropEmptyExceptionFilter) for f in passkey_logger.filters):
+        passkey_logger.addFilter(DropEmptyExceptionFilter())
+
+
 class RequestContextFilter(logging.Filter):
     """Stamp every log record with the request path, user id and club id.
 

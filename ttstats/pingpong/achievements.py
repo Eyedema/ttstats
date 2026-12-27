@@ -540,9 +540,9 @@ def get_achievement_progress(player):
     for m in confirmed_list:
         if m.is_double:
             continue
-        opp = m.players_on(_opponent_side(player, m)).first()
-        if opp:
-            opponent_counts[opp.pk] += 1
+        opponents = _opponents_in(player, m)
+        if opponents:
+            opponent_counts[opponents[0].pk] += 1
     max_rivalry = max(opponent_counts.values()) if opponent_counts else 0
 
     progress_map = {
