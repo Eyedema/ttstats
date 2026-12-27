@@ -8,6 +8,7 @@ import re
 from datetime import datetime, timezone
 
 import pytest
+from django.template import Context, Template
 from django.template.loader import render_to_string
 from django.urls import reverse
 
@@ -223,6 +224,24 @@ class TestStat:
     def test_no_figure_renders_nothing(self, context):
         """No "N/A" boxes: a stat with nothing to say is absent."""
         assert text_of(render("_stat", label="Streak", note="x", **context)) == ""
+
+
+class TestPlayerUrl:
+    @staticmethod
+    def url(player, anchor=""):
+        return Template("{% load player_tags %}{% player_url player anchor %}").render(
+            Context({"player": player, "anchor": anchor})
+        )
+
+    @pytest.mark.django_db
+    def test_points_at_a_section_of_the_page(self):
+        player = PlayerFactory()
+        page = reverse("pingpong:player_detail", args=[player.pk])
+        assert self.url(player) == page
+        assert self.url(player, "achievements") == f"{page}#achievements"
+
+    def test_a_deleted_player_has_none(self):
+        assert self.url(None, "achievements") == ""
 
 
 def achievement(tier, threshold=10):

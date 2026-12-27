@@ -3,15 +3,20 @@ import re
 import pytest
 from datetime import date, datetime, timedelta, time
 from django.core import mail
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
 from pingpong import ratings
 from pingpong.models import (
+    Achievement,
     Game,
     Match,
+    MatchParticipant,
     Player,
+    PlayerAchievement,
     PlayerRating,
     RatingChange,
     ScheduledMatch,
@@ -439,6 +444,132 @@ class TestMatchDetailView:
         c = _login_client(u)
         resp = c.get(reverse("pingpong:match_detail", args=[99999]))
         assert resp.status_code == 404
+
+
+def _award(match, player, *slugs):
+    for slug in slugs:
+        PlayerAchievement.objects.create(
+            player=player, match=match, achievement=Achievement.objects.get(slug=slug)
+        )
+
+
+@pytest.mark.django_db
+class TestMatchUnlocks:
+    """KAN-181: what a match unlocked, on its page and on Today."""
+
+    @pytest.fixture
+    def played(self):
+        """(winner, loser, their confirmed match), with its awards cleared."""
+        winner, loser = _verified_user_with_player()[1], _verified_user_with_player()[1]
+        match = MatchFactory(player1=winner, player2=loser, best_of=3)
+        for number in (1, 2):
+            GameFactory(match=match, game_number=number, team1_score=11, team2_score=5)
+        confirm_match(match)
+        PlayerAchievement.objects.all().delete()
+        return winner, loser, match
+
+    @staticmethod
+    def _page(player, match):
+        url = reverse("pingpong:match_detail", args=[match.pk])
+        return _login_client(player.user).get(url)
+
+    @staticmethod
+    def _rows(response):
+        """[(href, text)] of the Unlocked section's rows."""
+        return [
+            (href, " ".join(re.sub(r"<[^>]+>", " ", body).split()))
+            for href, body in re.findall(
+                r'<a href="([^"]*)"[^>]*data-unlock>(.*?)</a>', response.content.decode(), re.S
+            )
+        ]
+
+    def test_both_players_see_who_unlocked_what(self, played):
+        winner, loser, match = played
+        _award(match, winner, "first_blood")
+        _award(match, loser, "win_streak_bronze")
+
+        def link(player):
+            return reverse("pingpong:player_detail", args=[player.pk]) + "#achievements"
+
+        for viewer in (winner, loser):
+            assert self._rows(self._page(viewer, match)) == [
+                (link(winner), f"{winner.name} · Win your first match First Blood Earned"),
+                (link(loser),
+                 f"{loser.name} · Win 3 matches in a row Win Streak Bronze Earned"),
+            ]
+
+    def test_absent_when_nothing_was_earned(self, played):
+        winner, _, match = played
+        assert "Unlocked" not in self._page(winner, match).content.decode()
+
+    def test_only_the_highest_tier_of_a_group(self, played):
+        winner, _, match = played
+        _award(match, winner, "win_streak_bronze", "win_streak_gold", "win_streak_silver")
+        rows = self._rows(self._page(winner, match))
+        assert [text for _, text in rows] == [
+            f"{winner.name} · Win 10 matches in a row Win Streak Gold Earned"
+        ]
+
+    def test_an_unconfirmed_match_shows_nothing(self, played):
+        winner, _, match = played
+        _award(match, winner, "first_blood")
+        Match.all_objects.filter(pk=match.pk).update(is_confirmed=False)
+        assert "Unlocked" not in self._page(winner, match).content.decode()
+
+    def test_a_backfilled_award_without_a_match_is_on_no_page(self, played):
+        winner, _, match = played
+        _award(None, winner, "first_blood")
+        assert "Unlocked" not in self._page(winner, match).content.decode()
+
+    def test_someone_who_cannot_open_the_match_sees_nothing(self, played):
+        winner, _, match = played
+        _award(match, winner, "first_blood")
+        outsider = _verified_user_with_player()[1]
+        assert self._page(outsider, match).status_code == 404
+
+    def test_a_deleted_player_leaves_the_others(self, played):
+        winner, loser, match = played
+        _award(match, winner, "first_blood")
+        _award(match, loser, "perfect_game")
+        loser.delete()
+        response = self._page(winner, match)
+        assert response.status_code == 200
+        assert len(self._rows(response)) == 1
+
+    def test_a_player_moved_out_of_the_match_drops_out(self, played):
+        winner, loser, match = played
+        _award(match, winner, "first_blood")
+        _award(match, loser, "perfect_game")
+        MatchParticipant.objects.filter(match=match, player=loser).delete()
+        assert len(self._rows(self._page(winner, match))) == 1
+
+    def test_one_query_whatever_the_number(self, played):
+        winner, loser, match = played
+        client = _login_client(winner.user)
+        url = reverse("pingpong:match_detail", args=[match.pk])
+        client.get(url)  # warm the caches
+
+        def counts():
+            with CaptureQueriesContext(connection) as ctx:
+                client.get(url)
+            sql = [q["sql"] for q in ctx.captured_queries]
+            return len(sql), sum("playerachievement" in s for s in sql)
+
+        without = counts()
+        assert without[1] == 1
+        _award(match, winner, "first_blood", "iron_wall", "peak_performer", "win_streak_gold")
+        _award(match, loser, "perfect_game", "matches_played_bronze")
+        assert counts() == without
+
+    def test_today_names_your_own_on_the_play_again_card(self, played):
+        winner, loser, match = played
+        _award(match, winner, "first_blood", "win_streak_bronze")
+
+        def today(player):
+            return _login_client(player.user).get(reverse("pingpong:dashboard")).content.decode()
+
+        assert "You unlocked First Blood and 1 more." in today(winner)
+        assert "You unlocked" not in today(loser)
 
 
 @pytest.mark.django_db

@@ -1,9 +1,21 @@
-from django.contrib.auth.models import User
-from django.test import TestCase
-from django.core import mail
+from unittest.mock import patch
 
-from pingpong.models import Player, Match, Game, Side, UserProfile
-from .conftest import create_match
+import pytest
+from django.contrib.auth.models import User
+from django.core import mail
+from django.db.models.signals import post_save
+from django.test import Client, TestCase
+from django.urls import reverse
+
+from pingpong import achievements, services, signals
+from pingpong.models import (
+    Player, Match, MatchConfirmation, Game, PlayerAchievement, RatingChange, Side,
+    UserProfile,
+)
+from .conftest import (
+    GameFactory, MatchFactory, PlayerFactory, UserFactory, confirm_match,
+    confirm_match_silent, create_match, live_match,
+)
 
 
 class UserProfileSignalTest(TestCase):
@@ -294,3 +306,287 @@ class MatchCompletionSignalTest(TestCase):
 
         # No emails should be sent
         self.assertEqual(len(mail.outbox), 0)
+
+
+# ===========================================================================
+# KAN-181: ratings, then achievements, then the one notification
+# ===========================================================================
+
+def _member(name, verified=True):
+    player = PlayerFactory(name=name, with_user=True)
+    player.user.profile.email_verified = verified
+    player.user.profile.save()
+    return player
+
+
+def _client(user):
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+def _won_match(winner, loser):
+    """A best of 3 the winner took 2-0, waiting for confirmations."""
+    match = MatchFactory(player1=winner, player2=loser, best_of=3)
+    for number in (1, 2):
+        GameFactory(match=match, game_number=number, team1_score=11, team2_score=5)
+    match.refresh_from_db()
+    return match
+
+
+def _finish_between_games(winner):
+    match = Match.all_objects.get()
+    resp = _client(winner.user).post(
+        reverse("pingpong:match_games_sync", args=[match.pk]),
+        {
+            "user_id": winner.user.pk, "base_rev": match.live_rev, "base_games": [],
+            "games": [{"number": n, "side1": 11, "side2": 5} for n in (1, 2)],
+            "finish": True,
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+
+
+def _finish_live(winner):
+    match = Match.all_objects.get()
+    client = _client(winner.user)
+    for seq in range(1, 23):
+        resp = client.post(
+            reverse("pingpong:live_point", args=[match.pk]),
+            {"side": "team1", "seq": seq}, content_type="application/json",
+        )
+        assert resp.status_code == 200
+
+
+def _confirm(player):
+    match = Match.all_objects.get()
+    _client(player.user).post(reverse("pingpong:match_confirm", args=[match.pk]))
+
+
+# Each path takes the two players and leaves one confirmed match behind.
+
+def _path_both_confirm(ada, bob):
+    _won_match(ada, bob)
+    _confirm(ada)
+    _confirm(bob)
+
+
+def _path_auto_confirm(ada, bob):
+    bob.user.profile.email_verified = False
+    bob.user.profile.save()
+    _won_match(ada, bob)
+
+
+def _path_between_games(ada, bob):
+    MatchFactory(player1=ada, player2=bob, best_of=3)
+    _finish_between_games(ada)
+    _confirm(bob)
+
+
+def _path_between_games_auto(ada, bob):
+    bob.user.profile.email_verified = False
+    bob.user.profile.save()
+    MatchFactory(player1=ada, player2=bob, best_of=3)
+    _finish_between_games(ada)
+
+
+def _path_live(ada, bob):
+    live_match(ada, bob, best_of=3, started=True)
+    _finish_live(ada)
+    _confirm(bob)
+
+
+def _path_live_auto(ada, bob):
+    bob.user.profile.email_verified = False
+    bob.user.profile.save()
+    live_match(ada, bob, best_of=3, started=True, verified=False)
+    _finish_live(ada)
+
+
+def _path_staff_confirms(ada, bob):
+    match = _won_match(ada, bob)
+    _confirm(ada)
+    staff = UserFactory(is_staff=True, is_superuser=True)
+    PlayerFactory(user=staff)
+    resp = _client(staff).post(
+        reverse("admin:pingpong_matchconfirmation_add"),
+        {"match": match.pk, "player": bob.pk},
+    )
+    assert resp.status_code == 302
+
+
+def _path_match_save(ada, bob):
+    """Confirmations no signal saw; the next Match save finds it confirmed."""
+    match = _won_match(ada, bob)
+    confirm_match_silent(match)
+    Match.all_objects.get(pk=match.pk).save()
+
+
+CONFIRMED_BY = [
+    _path_both_confirm, _path_auto_confirm, _path_between_games,
+    _path_between_games_auto, _path_live, _path_live_auto, _path_staff_confirms,
+    _path_match_save,
+]
+
+
+def _results(send):
+    """[(user pk, body)] of the match-result pushes."""
+    return [
+        (call.args[0].pk, call.kwargs["body"])
+        for call in send.call_args_list
+        if call.kwargs["title"] == "Match confirmed"
+    ]
+
+
+@pytest.mark.django_db
+class TestAwardsBeforeTheResultNotification:
+    @pytest.mark.parametrize(
+        "path", CONFIRMED_BY, ids=lambda f: f.__name__.removeprefix("_path_")
+    )
+    def test_every_path_tells_the_winner_what_they_unlocked(self, path):
+        ada, bob = _member("Ada"), _member("Bob")
+        with patch("pingpong.push.send_to_user", return_value=1) as send:
+            path(ada, bob)
+
+        assert Match.all_objects.get().is_confirmed
+        bodies = _results(send)
+        assert sorted(pk for pk, _ in bodies) == sorted([ada.user.pk, bob.user.pk])
+        assert " Unlocked: First Blood" in dict(bodies)[ada.user.pk]
+        assert "First Blood" not in dict(bodies)[bob.user.pk]
+
+    def test_an_unconfirmed_match_awards_and_sends_nothing(self):
+        ada, bob = _member("Ada"), _member("Bob")
+        with patch("pingpong.push.send_to_user", return_value=1) as send:
+            _won_match(ada, bob)
+            _confirm(ada)
+        assert _results(send) == []
+        assert not PlayerAchievement.objects.exists()
+
+    def test_editing_a_notified_match_awards_nothing_late(self):
+        """The achievement belongs to the match that earned it, not to an edit."""
+        ada, bob = _member("Ada"), _member("Bob")
+        match = _won_match(ada, bob)
+        confirm_match(match)
+        PlayerAchievement.objects.all().delete()
+        Match.all_objects.get(pk=match.pk).save()
+        assert not PlayerAchievement.objects.exists()
+
+
+@pytest.mark.django_db
+class TestTwoConfirmationsAtOnce:
+    """Both handlers see both confirmations; one runs inside the other.
+
+    SQLite has no row locks, so the overlap is made by hand: the second
+    handler, on its own stale copy of the match, runs to completion at a
+    chosen point of the first.
+    """
+
+    @pytest.mark.parametrize("overlap", ["before_awards", "before_insert"])
+    def test_one_message_each_with_the_achievements(self, overlap, monkeypatch):
+        ada, bob = _member("Ada"), _member("Bob")
+        match = _won_match(ada, bob)
+        first, second = confirm_match_silent(match)
+        runs = []
+
+        def handle(confirmation):
+            confirmation.match = Match.all_objects.get(pk=match.pk)
+            signals.update_ratings_on_match_confirmation(
+                MatchConfirmation, confirmation, created=True
+            )
+
+        def let_the_other_in():
+            runs.append(overlap)
+            if len(runs) == 1:
+                handle(second)
+
+        if overlap == "before_awards":
+            rate = signals.apply_match_ratings
+
+            def rate_then_overlap(m):
+                rate(m)
+                let_the_other_in()
+
+            monkeypatch.setattr(signals, "apply_match_ratings", rate_then_overlap)
+        else:
+            # A checker runs after `already_earned` was read and before the
+            # insert: the first handler then writes rows that exist by now.
+            def overlapping_checker(player, m, ctx=None):
+                let_the_other_in()
+                return []
+
+            monkeypatch.setattr(
+                achievements, "_CHECKERS", [*achievements._CHECKERS, overlapping_checker]
+            )
+
+        with patch("pingpong.push.send_to_user", return_value=1) as send:
+            handle(first)
+
+        assert len(runs) >= 2, "the two handlers never overlapped"
+        bodies = _results(send)
+        assert sorted(pk for pk, _ in bodies) == sorted([ada.user.pk, bob.user.pk])
+        assert " Unlocked: First Blood" in dict(bodies)[ada.user.pk]
+        assert PlayerAchievement.objects.filter(
+            player=ada, achievement__slug="first_blood"
+        ).count() == 1
+
+    def test_confirming_locks_the_match_before_writing(self):
+        """Without the lock two simultaneous transactions each see only their
+        own confirmation, and the match stays unconfirmed for good."""
+        ada, bob = _member("Ada"), _member("Bob")
+        match = _won_match(ada, bob)
+        order = []
+        lock = Match.all_objects.select_for_update
+
+        def locking(*args, **kwargs):
+            order.append("lock")
+            return lock(*args, **kwargs)
+
+        def inserted(sender, **kwargs):
+            order.append("insert")
+
+        post_save.connect(inserted, sender=MatchConfirmation)
+        try:
+            with patch.object(Match.all_objects, "select_for_update", locking):
+                services.confirm_as_participant(match, ada)
+        finally:
+            post_save.disconnect(inserted, sender=MatchConfirmation)
+        assert order == ["lock", "insert"]
+
+
+@pytest.mark.django_db
+class TestAFailingAchievementStopsNothing:
+    def _confirm_with(self, monkeypatch, checker):
+        ada, bob = _member("Ada"), _member("Bob")
+        match = _won_match(ada, bob)
+        monkeypatch.setattr(
+            achievements, "_CHECKERS", [*achievements._CHECKERS, checker]
+        )
+        with patch("pingpong.push.send_to_user", return_value=1) as send:
+            _confirm(ada)
+            _confirm(bob)
+        match.refresh_from_db()
+        assert match.is_confirmed and match.result_notified_at
+        assert RatingChange.objects.filter(match=match).count() == 2
+        return ada, bob, dict(_results(send))
+
+    def test_a_broken_checker(self, monkeypatch):
+        def broken(player, match, ctx=None):
+            if player.name == "Bob":
+                raise RuntimeError("boom")
+            return []
+
+        ada, bob, bodies = self._confirm_with(monkeypatch, broken)
+        assert "Unlocked: First Blood" in bodies[ada.user.pk]  # not hers to lose
+        assert bodies[bob.user.pk].startswith("You lost")
+
+    def test_a_database_error_does_not_poison_the_confirmation(self, monkeypatch):
+        def duplicate_row(player, match, ctx=None):
+            MatchConfirmation.objects.bulk_create(
+                [MatchConfirmation(match=match, player=player)]
+            )
+            return []
+
+        ada, bob, bodies = self._confirm_with(monkeypatch, duplicate_row)
+        assert bodies.keys() == {ada.user.pk, bob.user.pk}
+        assert not PlayerAchievement.objects.exists()
