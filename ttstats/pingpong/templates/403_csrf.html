@@ -1,0 +1,11 @@
+{% extends "pingpong/_error_base.html" %}
+{% block title %}Page expired{% endblock %}
+{% block heading %}This page was open too long{% endblock %}
+{% block message %}Nothing was saved. {% if form_url %}Reload the page and try again.{% else %}Open it again from Today and try once more.{% endif %}{% endblock %}
+{% block actions %}
+{% if form_url %}
+<a href="{{ form_url }}" class="btn-paddle">Reload the page</a>
+{% else %}
+<a href="{% url 'pingpong:dashboard' %}" class="btn-paddle">Today</a>
+{% endif %}
+{% endblock %}

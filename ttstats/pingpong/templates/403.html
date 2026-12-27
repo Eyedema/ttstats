@@ -1,0 +1,12 @@
+{% extends "pingpong/_error_base.html" %}
+{# Also what someone sees at the login or signup limit, hence the second line. #}
+{% block title %}Not allowed{% endblock %}
+{% block heading %}You can't do that{% endblock %}
+{% block message %}Your account isn't allowed to, or you tried too many times in a row. If it was that, wait a little and try again.{% endblock %}
+{% block actions %}
+{% if logged_in %}
+<a href="{% url 'pingpong:dashboard' %}" class="btn-paddle">Today</a>
+{% else %}
+<a href="{% url 'login' %}" class="btn-paddle">Log in</a>
+{% endif %}
+{% endblock %}
