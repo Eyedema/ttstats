@@ -35,6 +35,7 @@ from .conftest import (
     ClubMembershipFactory,
     GameFactory,
     LiveLobbyFactory,
+    LocationFactory,
     MatchFactory,
     PlayerFactory,
     ScheduledMatchFactory,
@@ -320,6 +321,7 @@ class Tenant:
         ClubMembershipFactory(club=self.club, user=self.user)
 
         self.other_player = PlayerFactory(name=f"{marker}Rival", club=self.club)
+        self.location = LocationFactory(name=f"{marker}Hall", club=self.club)
 
         self.match = MatchFactory(player1=self.player, player2=self.other_player)
         GameFactory(match=self.match, game_number=1, team1_score=11, team2_score=5)
@@ -535,6 +537,18 @@ class TestNoClubBDataInAnyRenderedPage:
         response = _fetch(alpha.client(), name, _url(name, alpha))
         body = response.content.decode(errors="ignore")
         assert BRAVO not in body, (
+            f"{name} leaked Club B data into a Club A user's page"
+        )
+
+    @pytest.mark.parametrize("config,name", DETAIL_URLS)
+    def test_no_club_b_marker_on_club_a_detail_pages(
+        self, request, config, name, alpha, bravo
+    ):
+        """Your own object's page can still leak: an edit form lists choices
+        that have nothing to do with the pk in the URL (KAN-169)."""
+        request.getfixturevalue(config)
+        response = _fetch(alpha.client(), name, _url(name, alpha))
+        assert BRAVO not in response.content.decode(errors="ignore"), (
             f"{name} leaked Club B data into a Club A user's page"
         )
 

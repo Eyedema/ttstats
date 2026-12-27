@@ -195,8 +195,11 @@ class MatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
         return cleaned_data
 
 
-class MatchEditForm(StyledFormMixin, forms.ModelForm):
+class MatchEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     """Form for editing completed matches - only location and notes"""
+
+    scoped_choice_fields = ("location",)
+
     class Meta:
         model = Match
         fields = ['location', 'notes']
@@ -332,8 +335,11 @@ class ScheduledMatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
         return cleaned_data
 
 
-class MatchConvertForm(StyledFormMixin, forms.ModelForm):
+class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     """Form for converting scheduled matches to played matches"""
+
+    scoped_choice_fields = ("player1", "player2", "player3", "player4", "location")
+
     best_of = _best_of_field()
     player1 = _player_field(1, required=True)
     player2 = _player_field(2, required=True)
@@ -450,8 +456,11 @@ class MatchConvertForm(StyledFormMixin, forms.ModelForm):
         return cleaned_data
 
 
-class ChampionshipCreateForm(StyledFormMixin, forms.ModelForm):
+class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     """Form for creating a new championship"""
+
+    # private_participants is bound per request in __init__ below.
+    scoped_choice_fields = ("location",)
 
     # For private championships, allow selecting participants upfront
     private_participants = forms.ModelMultipleChoiceField(
@@ -566,8 +575,10 @@ class ChampionshipCreateForm(StyledFormMixin, forms.ModelForm):
         return cleaned_data
 
 
-class ChampionshipEditForm(StyledFormMixin, forms.ModelForm):
+class ChampionshipEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     """Form for editing championship details (limited fields)"""
+
+    scoped_choice_fields = ("location",)
 
     class Meta:
         model = Championship
@@ -582,8 +593,10 @@ class ChampionshipEditForm(StyledFormMixin, forms.ModelForm):
         }
 
 
-class ScheduledMatchEditForm(StyledFormMixin, forms.ModelForm):
+class ScheduledMatchEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     """Form for editing scheduled match date/time (championship organizer use)."""
+
+    scoped_choice_fields = ("location",)
 
     class Meta:
         model = ScheduledMatch
