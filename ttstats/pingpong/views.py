@@ -18,6 +18,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import connection, transaction
 from django.db.models import Count, F, Prefetch, Q
+from django.db.models.functions import Lower
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
 from django.urls import reverse
@@ -175,12 +176,31 @@ def recent_opponents(player, *, singles_only=False, limit=40):
 
 # Create your views here.
 class PlayerListView(LoginRequiredMixin, ListView):
-    """View to list all players"""
+    """Everyone in the club, by name.
+
+    Alphabetical whatever the capitals, then by pk: namesakes need a fixed
+    order too, or a page can repeat one and skip another.
+    """
 
     template_name = "pingpong/player_list.html"
     context_object_name = "players"
-    model = Player
     paginate_by = 10
+
+    def get_queryset(self):
+        # Per request, never a class attribute: the manager filters by the
+        # club that is active when it is called.
+        return Player.objects.order_by(Lower("name"), "pk")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        scope = ratings.default_scope(get_current_club())
+        players = context["players"]
+        cells = ratings.scope_cells(players, scope)
+        for player in players:
+            player.shown_rating = cells[player.pk]
+        if any(cell["rating"] is not None for cell in cells.values()):
+            context["scope_label"] = ratings.scope_label(scope)
+        return context
 
 
 @offline.offline_snapshot

@@ -1,6 +1,6 @@
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { applyProdCSP } = require('./helpers');
+const { applyProdCSP, openPlayerByName } = require('./helpers');
 
 /**
  * The Glicko-2 rating UI (KAN-71 / KAN-72), as the `e2e-glicko` user, who is
@@ -14,17 +14,6 @@ const { applyProdCSP } = require('./helpers');
 test.use({ storageState: path.join(__dirname, '.auth', 'glicko.json') });
 
 const ELO = /\bElo\b/;
-
-async function playerHref(page, name) {
-  await page.goto('/pingpong/players/');
-  return page
-    .locator('tr')
-    .filter({ hasText: name })
-    .first()
-    .locator('a[href^="/pingpong/players/"]:not([href*="edit"])')
-    .first()
-    .getAttribute('href');
-}
 
 test.describe('glicko-2 cutover', () => {
   let errors;
@@ -89,7 +78,7 @@ test.describe('glicko-2 cutover', () => {
   });
 
   test('the player chart draws a band under the production CSP', async ({ page }) => {
-    await page.goto(await playerHref(page, 'E2E Glicko Player'));
+    await openPlayerByName(page, 'E2E Glicko Player');
 
     const canvas = page.locator('#ratingChart');
     await expect(canvas).toBeVisible();
@@ -108,8 +97,8 @@ test.describe('glicko-2 cutover', () => {
   });
 
   test('the head to head prediction is in the viewer system', async ({ page }) => {
-    const one = (await playerHref(page, 'E2E Glicko Player')).match(/players\/(\d+)\//)[1];
-    const two = (await playerHref(page, 'E2E Opponent')).match(/players\/(\d+)\//)[1];
+    const one = (await openPlayerByName(page, 'E2E Glicko Player')).match(/players\/(\d+)\//)[1];
+    const two = (await openPlayerByName(page, 'E2E Opponent')).match(/players\/(\d+)\//)[1];
     await page.goto(`/pingpong/head-to-head/?player1=${one}&player2=${two}`);
 
     const prediction = page.locator('[data-prediction]');

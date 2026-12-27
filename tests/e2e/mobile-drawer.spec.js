@@ -98,10 +98,7 @@ test.describe('mobile drawer', () => {
     // again. Scoped to <main>, because the same link text also exists inside
     // the (hidden) drawer and the (hidden) desktop sidebar, and a stray
     // .first() would just pick an invisible one and time out.
-    await page.locator('main').getByRole('link', { name: /Record your first match/i })
-      .or(page.locator('main').getByRole('link', { name: /View/i }).first())
-      .first()
-      .tap();
+    await page.locator('[data-player-row]').first().tap();
     await expect(page).not.toHaveURL(/players\/$/);
   });
 });

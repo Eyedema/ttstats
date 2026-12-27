@@ -63,6 +63,7 @@ page has its own `size`, `level`, `note` or `text`.
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
 | `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
+| `_pager.html` | `page_obj`, [`label`="Pages"] | Previous / Next under a paginated list. One page renders nothing. |
 | `_versus.html` | `player1`, `player2`, `rows` (label, one, two, [notes]) | Two players' figures as a table, player 1 left. Swapping the players mirrors it. |
 
 - **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
@@ -123,6 +124,10 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   for a doubles-only player); `_rating_lists` holds the others. The form strip
   is the whole record, so it never links to a match. "Closest next" takes only
   achievements that count up, never a best-ever figure like a win streak.
+- **Everyone is not a second Table** (KAN-175): by name, one link a row, no
+  rank or movement. Its ratings are `ratings.scope_cells` in
+  `ratings.default_scope`, the scope the Table opens on; not `glicko_readings`,
+  which gives an unrated player the seed.
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
   format through a rendered `LeaderboardScopeForm` with
   `hx-trigger="change, submit"` (no `from:` selector to break).
