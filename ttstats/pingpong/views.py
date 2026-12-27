@@ -542,13 +542,18 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
             if _player_side(player, match) == Side.ONE:
                 match.p1_score = match.team1_score
                 match.p2_score = match.team2_score
+                own_side = match.cached_team1_players
                 match.opponent_players = match.cached_team2_players
                 match.opponent_label = match.cached_side2_label
             else:
                 match.p1_score = match.team2_score
                 match.p2_score = match.team1_score
+                own_side = match.cached_team2_players
                 match.opponent_players = match.cached_team1_players
                 match.opponent_label = match.cached_side1_label
+            # From the prefetch, never `match.side1_players`: that is a fresh
+            # query per read, and the page renders each row twice.
+            match.partner_players = [p for p in own_side if p.pk != player.pk]
             match.opponent_player = (
                 match.opponent_players[0] if match.opponent_players else None
             )

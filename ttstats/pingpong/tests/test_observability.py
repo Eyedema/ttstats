@@ -316,3 +316,44 @@ class TestCanaryInTheManagerMixin:
             list(Player.objects.all())
 
         assert not caplog.records
+
+
+class TestPasskeySuccessIsNotAnError:
+    """Sentry PINGPONG-5: django-otp-webauthn 0.3 calls `logger.exception(None)`
+    when a ceremony succeeds, so every passkey login became an error event."""
+
+    @pytest.fixture
+    def records(self):
+        captured = []
+
+        class Collect(logging.Handler):
+            def emit(self, record):
+                captured.append(record)
+
+        log = logging.getLogger("django_otp_webauthn")
+        handler = Collect()
+        was_disabled, log.disabled = log.disabled, False
+        log.addHandler(handler)
+        yield captured
+        log.removeHandler(handler)
+        log.disabled = was_disabled
+
+    def test_a_successful_ceremony_logs_nothing(self, records):
+        from django_otp_webauthn.utils import rewrite_exceptions
+
+        with rewrite_exceptions(logger=logging.getLogger("django_otp_webauthn")):
+            pass
+
+        assert records == []
+
+    def test_a_failed_ceremony_is_still_logged(self, records):
+        from django_otp_webauthn.exceptions import UnprocessableEntity
+        from django_otp_webauthn.utils import rewrite_exceptions
+        from webauthn.helpers.exceptions import InvalidAuthenticationResponse
+
+        with pytest.raises(UnprocessableEntity):
+            with rewrite_exceptions(logger=logging.getLogger("django_otp_webauthn")):
+                raise InvalidAuthenticationResponse("bad signature")
+
+        assert [r.getMessage() for r in records] == ["bad signature"]
+        assert records[0].levelno == logging.ERROR
