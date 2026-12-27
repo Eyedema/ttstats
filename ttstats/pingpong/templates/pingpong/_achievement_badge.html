@@ -8,18 +8,25 @@ and bronze would both be the amber that means "live now". Not earned yet is a
 dashed box and a count.
 
 Context: `achievement`. Optional: `earned` (bool), `progress` (int, how far
-towards `achievement.threshold`; only read when not earned).
+towards `achievement.threshold`; only read when not earned), `compact` (earned
+only: "Earned" is left to screen readers, for a list that is all earned),
+`describe` (print what it takes instead of the state) and `to_go` (int, with
+`describe`: how many are left).
 {% endcomment %}
 <div class="flex items-center gap-3" data-achievement-badge>
   <span class="flex h-10 w-10 flex-none items-center justify-center {% if not earned %}border border-dashed border-court-edge text-muted-foreground{% elif achievement.tier == 'gold' %}bg-bone text-court{% elif achievement.tier == 'silver' %}border-2 border-bone-muted{% elif achievement.tier == 'bronze' %}border border-court-edge{% else %}bg-court-line{% endif %}" data-badge-icon>{% icon achievement.icon size="md" %}</span>
   <span class="min-w-0">
     <span class="block text-[15px] font-extrabold leading-tight{% if not earned %} text-muted-foreground{% endif %}">{{ achievement.name }}</span>
+    {% if achievement.tier != 'none' or not compact and not describe %}
     <span class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] font-semibold text-muted-foreground">
       {% if achievement.tier != 'none' %}
       <span class="flex gap-0.5" aria-hidden="true"><span class="h-1 w-3 bg-current" data-tier-pip></span>{% if achievement.tier != 'bronze' %}<span class="h-1 w-3 bg-current" data-tier-pip></span>{% endif %}{% if achievement.tier == 'gold' %}<span class="h-1 w-3 bg-current" data-tier-pip></span>{% endif %}</span>
       <span class="label-cap">{{ achievement.get_tier_display }}</span>
       {% endif %}
-      <span>{% if earned %}Earned{% elif progress is not None and achievement.threshold > 1 %}{{ progress }} of {{ achievement.threshold }}{% else %}Not earned yet{% endif %}</span>
+      {% if not compact and not describe %}<span>{% if earned %}Earned{% elif progress is not None and achievement.threshold > 1 %}{{ progress }} of {{ achievement.threshold }}{% else %}Not earned yet{% endif %}</span>{% endif %}
     </span>
+    {% endif %}
+    {% if describe %}<span class="mt-1 block text-[12px] font-semibold text-muted-foreground">{{ achievement.description }}{% if to_go %} · {{ to_go }} to go{% endif %}</span>
+    {% elif compact %}<span class="sr-only">Earned</span>{% endif %}
   </span>
 </div>

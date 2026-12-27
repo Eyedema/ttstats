@@ -113,7 +113,7 @@ test.describe('season leaderboard', () => {
     const ratings = page.locator('[data-format-ratings]');
     await expect(ratings).toContainText('Singles');
     await expect(ratings.locator('[data-rating-status="provisional"]').first()).toBeVisible();
-    // Never played doubles: unrated in both columns.
-    await expect(ratings.locator('[data-rating-status="unrated"]')).toHaveCount(2);
+    // Never played doubles: one line saying so, not one per scope (KAN-174).
+    await expect(ratings.locator('[data-rating-status="unrated"]')).toHaveCount(1);
   });
 });

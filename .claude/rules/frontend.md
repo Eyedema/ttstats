@@ -59,10 +59,10 @@ page has its own `size`, `level`, `note` or `text`.
 | --- | --- | --- |
 | `_player_tile.html` | `player`, [`size="lg"`] | The hue square with an initial: list row, or page header with `lg`. Decoration, so print the name beside it (`player_link`). `None` gives "?". |
 | `_section.html` | `title`, [`level`=2, `link_url`, `link_label`] | Every section heading. The content follows as a sibling. |
-| `_match_row.html` | `match`, [`pov`, `date_format`="D d"] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
+| `_match_row.html` | `match`, [`pov`, `date_format`="D d", `partner`] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
-| `_achievement_badge.html` | `achievement`, [`earned`, `progress`] | Icon, name, tier, earned or "6 of 10". |
+| `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
 | `_versus.html` | `player1`, `player2`, `rows` (label, one, two, [notes]) | Two players' figures as a table, player 1 left. Swapping the players mirrors it. |
 
 - **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
@@ -119,6 +119,10 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   plain URL, never by redirect: a redirect is not saved offline. Someone
   outside the pair may not see its matches, so it never says two others have
   not played.
+- **The player page prints no figure twice.** All-time singles leads (doubles
+  for a doubles-only player); `_rating_lists` holds the others. The form strip
+  is the whole record, so it never links to a match. "Closest next" takes only
+  achievements that count up, never a best-ever figure like a win streak.
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
   format through a rendered `LeaderboardScopeForm` with
   `hx-trigger="change, submit"` (no `from:` selector to break).
