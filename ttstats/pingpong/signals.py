@@ -130,6 +130,12 @@ def handle_match_completion(sender, instance, created, **kwargs):
     # Invalidate caches
     invalidate_match_caches(instance)
 
+    # 7. A championship's last match may be confirmed right here: the
+    #    auto-confirm bulk_create (and the no-verified-player case) fires no
+    #    MatchConfirmation signal, which is the only other caller.
+    if instance.is_confirmed and instance.championship_id:
+        instance.championship.check_completion()
+
 
 @receiver(post_save, sender=Match)
 def update_ratings_on_confirmation(sender, instance, created, **kwargs):
