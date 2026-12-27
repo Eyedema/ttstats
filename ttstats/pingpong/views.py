@@ -310,7 +310,7 @@ class MatchDetailView(LoginRequiredMixin, DetailView):
         if player is None:
             return {
                 'viewer_side': None, 'viewer_can_confirm': False,
-                'viewer_has_confirmed': False, **rating,
+                'viewer_has_confirmed': False, 'viewer_can_rematch': False, **rating,
             }
 
         side = None
@@ -329,6 +329,7 @@ class MatchDetailView(LoginRequiredMixin, DetailView):
                 side is not None and match.winner_side is not None and not has_confirmed
             ),
             'viewer_has_confirmed': has_confirmed,
+            'viewer_can_rematch': match.can_rematch(player),
             **rating,
         }
 
@@ -690,6 +691,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 "matches_in_progress": self._matches_in_progress(player),
                 "waiting_lobbies": self._waiting_lobbies(player),
                 "pending_confirmations": self._pending_confirmations(player),
+                "play_again": self._play_again(player),
                 "rivalries": self._rivalries(player),
                 "fixtures": self._fixtures(player),
                 "recent_matches": self._recent_matches(),
@@ -870,6 +872,38 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 }
             )
         return rows
+
+    # --- Play again ---------------------------------------------------------
+
+    def _play_again(self, player):
+        """The newest finished match, to start again in one tap (KAN-128)."""
+        if player is None:
+            return None
+
+        match = (
+            Match.objects.filter(
+                participants__player=player,
+                winner_side__isnull=False,
+                championship__isnull=True,
+            )
+            .prefetch_related(participants_prefetch())
+            .order_by("-date_played", "-pk")
+            .first()
+        )
+        if match is None or not match.can_rematch(player):
+            return None
+        cache_side_players(match)
+        _, theirs = self._sides_relative_to(match, player)
+        mine, other = match.side1_score, match.side2_score
+        if not self._is_side_one(match, player):
+            mine, other = other, mine
+        return {
+            "match": match,
+            "opponent": theirs[0],
+            "opponent_label": " & ".join(p.name for p in theirs),
+            "my_score": mine,
+            "their_score": other,
+        }
 
     # --- Live rivalries -----------------------------------------------------
 

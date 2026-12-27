@@ -75,6 +75,7 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 
 - **Today shows only what can need you.** "Waiting on you" excludes matches you
   already confirmed.
+  Then one "Play again" card for the newest finished match.
 - **Rivalries are ordered by recency, not volume**, and count confirmed matches only.
 - **Leaderboard weekly movement is derived in both cache paths** via
   `_presentation_context()`, so hit, miss and htmx fragment agree.
