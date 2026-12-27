@@ -57,7 +57,13 @@ Procedures (lost VPS, rollback, table restore, pinned restart): `docs/runbooks/d
   drop or rename only in a later one, after nothing reads the old shape.
 - **collectstatic is additive**: `static_volume` keeps old hashed files, so the
   old container keeps its assets. Never `--clear` it in a deploy.
-- **Smoke test, then rollback** (KAN-116): `up --wait` on the healthcheck,
+- **The swap is a rollout** (KAN-115, `SWAP_MODE=rollout`, the default): the
+  new container starts beside the old one, and the old one stops only once the
+  new one is healthy. It needs three things: Pangolin's target is the
+  `ttstats-web` alias, `web` has no `container_name`, and scripts never
+  hard-code `ttstats-web-1` (the number alternates). `SWAP_MODE=recreate`
+  (~7 s of downtime) is the fallback.
+- **Smoke test, then rollback** (KAN-116): wait on the healthcheck,
   then the public `/healthz` must report the new `release` and the smoke pages
   must answer 200 within `SMOKE_TIMEOUT`. Else the previous image goes back
   (same checks), Sentry gets a message naming both SHAs, and the script exits

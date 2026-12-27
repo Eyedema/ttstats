@@ -60,6 +60,16 @@ owner's phone. Rules that follow from it live in `.claude/rules/ops.md`.
   proxy reaches the *new* container, not a stale one) and five pages must
   answer 200: both login templates (forms, CSRF, static manifest), `/sw.js`
   and the manifest (rendered without a request), `/offline/`.
+- **The swap is a rollout, not blue/green** (KAN-115). Pangolin's target is a
+  Docker DNS name. The container name changes when a second container starts,
+  so the target is the `ttstats-web` alias, which both containers answer to.
+  That made two services and an alias switch unnecessary; the logic is a few
+  lines in `deploy.sh` rather than the `docker rollout` plugin.
+  Measured in production on 2026-12-27, one run, `/healthz` every 0.5 s:
+  1 failure in 114 requests (a 502 while the old container was stopping, cause
+  not confirmed), against ~7 s of downtime with `recreate`. Lowest available
+  memory ~2.1 GB of 3.7 with two 3-worker containers (~340 MB each), swap
+  unused, so the new container keeps its full worker count.
 - **Rollback is the previous image, never migrations.** Exit codes separate
   "rolled back" (1) from "nothing changed" (3) and "rollback failed" (4).
   The Sentry message is sent from inside the serving container (it has the
