@@ -1,0 +1,9 @@
+{% extends "pingpong/_error_base.html" %}
+{# Never say which of the two it is: that would reveal the row exists. #}
+{% block title %}Page not found{% endblock %}
+{% block heading %}This page isn't here{% endblock %}
+{% block message %}It doesn't exist, or it isn't one you can see.{% endblock %}
+{% block actions %}
+<a href="{% url 'pingpong:dashboard' %}" class="btn-paddle">Today</a>
+<a href="{% url 'pingpong:match_list' %}" class="btn-ghost">All matches</a>
+{% endblock %}

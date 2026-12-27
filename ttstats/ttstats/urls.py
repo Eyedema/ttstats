@@ -43,3 +43,9 @@ urlpatterns = [
     # WebAuthn URLs (must be at root level for namespace to work)
     path('webauthn/', include(('django_otp_webauthn.urls', 'otp_webauthn'))),
 ]
+
+# The app's own error pages (KAN-183), used only with DEBUG off (the 403 always).
+# The expired-form page is CSRF_FAILURE_VIEW in settings/base.py.
+handler403 = 'pingpong.error_views.permission_denied'
+handler404 = 'pingpong.error_views.page_not_found'
+handler500 = 'pingpong.error_views.server_error'

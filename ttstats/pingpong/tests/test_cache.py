@@ -1,16 +1,20 @@
 """Tests for Redis cache functionality."""
+import json
+
 import pytest
 from django.core.cache import cache
 from django.test import Client
 from django.urls import reverse
 
 from .conftest import (
+    ChampionshipFactory,
     GameFactory,
     MatchFactory,
     PlayerFactory,
     UserFactory,
     confirm_match,
 )
+from pingpong import cache_utils
 from pingpong.cache_utils import (
     invalidate_match_caches,
     invalidate_player_caches,
@@ -50,7 +54,7 @@ class TestCacheInvalidation:
         match = MatchFactory(player1=p1, player2=p2)
 
         # Populate cache
-        cache_key = f'player_stats_{p1.pk}'
+        cache_key = cache_utils.player_stats_key(p1)
         cache.set(cache_key, {'test': 'data'}, 600)
         assert cache.get(cache_key) is not None
 
@@ -82,7 +86,7 @@ class TestCacheInvalidation:
         p2 = PlayerFactory(with_user=True)
 
         # Populate H2H cache
-        cache_key = f'h2h_{min(p1.pk, p2.pk)}_{max(p1.pk, p2.pk)}'
+        cache_key = cache_utils.h2h_key(p1, p2)
         cache.set(cache_key, {'matches': []}, 1800)
         assert cache.get(cache_key) is not None
 
@@ -125,22 +129,22 @@ class TestCacheInvalidation:
         p2 = PlayerFactory(with_user=True)
         match = MatchFactory(player1=p1, player2=p2)
 
-        cache.set(f'player_stats_{p1.pk}', {'data': 1}, 600)
+        cache.set(cache_utils.player_stats_key(p1), {'data': 1}, 600)
 
         GameFactory(match=match, game_number=1, team1_score=11, team2_score=5)
 
-        assert cache.get(f'player_stats_{p1.pk}') is None
+        assert cache.get(cache_utils.player_stats_key(p1)) is None
 
     def test_player_save_invalidates_caches(self):
         """Updating a player should invalidate related caches."""
         p = PlayerFactory(with_user=True)
-        cache.set(f'player_stats_{p.pk}', {'data': 1}, 600)
+        cache.set(cache_utils.player_stats_key(p), {'data': 1}, 600)
         cache.set('dashboard_total_players', 10, 900)
 
         p.name = "Updated Name"
         p.save()
 
-        assert cache.get(f'player_stats_{p.pk}') is None
+        assert cache.get(cache_utils.player_stats_key(p)) is None
         assert cache.get('dashboard_total_players') is None
 
 
@@ -159,25 +163,25 @@ class TestCacheUtilities:
         match = MatchFactory(player1=p1, player2=p2, confirmed=True)
 
         # Populate multiple caches
-        cache.set(f'player_stats_{p1.pk}', {'data': 1}, 600)
-        cache.set(f'player_stats_{p2.pk}', {'data': 2}, 600)
+        cache.set(cache_utils.player_stats_key(p1), {'data': 1}, 600)
+        cache.set(cache_utils.player_stats_key(p2), {'data': 2}, 600)
 
         # Invalidate
         invalidate_match_caches(match)
 
         # All should be cleared
-        assert cache.get(f'player_stats_{p1.pk}') is None
-        assert cache.get(f'player_stats_{p2.pk}') is None
+        assert cache.get(cache_utils.player_stats_key(p1)) is None
+        assert cache.get(cache_utils.player_stats_key(p2)) is None
 
     def test_invalidate_player_caches_function(self):
         """Test direct player cache invalidation."""
         p = PlayerFactory(with_user=True)
-        cache.set(f'player_stats_{p.pk}', {'data': 1}, 600)
+        cache.set(cache_utils.player_stats_key(p), {'data': 1}, 600)
         cache.set(f'pending_matches_{p.pk}', 3, 300)
 
         invalidate_player_caches(p)
 
-        assert cache.get(f'player_stats_{p.pk}') is None
+        assert cache.get(cache_utils.player_stats_key(p)) is None
         assert cache.get(f'pending_matches_{p.pk}') is None
 
     def test_invalidate_leaderboard_function(self):
@@ -351,7 +355,7 @@ class TestCachedPlayerDetail:
         u, p = _verified_user_with_player()
         c = _login_client(u)
 
-        cache_key = f'player_stats_{p.pk}'
+        cache_key = cache_utils.player_stats_key(p)
         assert cache.get(cache_key) is None
 
         resp = c.get(reverse("pingpong:player_detail", kwargs={"pk": p.pk}))
@@ -369,7 +373,7 @@ class TestCachedPlayerDetail:
         c = _login_client(u)
 
         # Pre-populate cache
-        cache_key = f'player_stats_{p.pk}'
+        cache_key = cache_utils.player_stats_key(p)
         cache.set(cache_key, {
             'total_matches': 100,
             'wins': 75,
@@ -396,7 +400,7 @@ class TestCachedHeadToHead:
         p2 = PlayerFactory(with_user=True)
         c = _login_client(u)
 
-        cache_key = f'h2h_{min(p1.pk, p2.pk)}_{max(p1.pk, p2.pk)}'
+        cache_key = cache_utils.h2h_key(p1, p2)
         assert cache.get(cache_key) is None
 
         resp = c.get(reverse("pingpong:head_to_head"), {
@@ -415,7 +419,7 @@ class TestCachedHeadToHead:
         c = _login_client(u)
 
         # Pre-populate cache
-        cache_key = f'h2h_{min(p1.pk, p2.pk)}_{max(p1.pk, p2.pk)}'
+        cache_key = cache_utils.h2h_key(p1, p2)
         cache.set(cache_key, {
             'player1': p1,
             'player2': p2,
@@ -428,6 +432,245 @@ class TestCachedHeadToHead:
             "player2": p2.pk,
         })
         assert resp.context['has_data'] is False
+
+
+def _result(p1, p2, *, p1_wins=True, scores=(11, 5), club=None):
+    """A finished, confirmed 3-0 singles match."""
+    match = MatchFactory(player1=p1, player2=p2, club=club)
+    high, low = scores
+    for n in (1, 2, 3):
+        GameFactory(
+            match=match, game_number=n,
+            team1_score=high if p1_wins else low,
+            team2_score=low if p1_wins else high,
+        )
+    confirm_match(match)
+    match.refresh_from_db()
+    assert match.is_confirmed
+    return match
+
+
+PLAYER_FIGURES = (
+    "total_matches", "wins", "losses", "win_rate", "current_streak",
+    "streak_type", "longest_win_streak", "longest_loss_streak",
+)
+
+
+def _player_page(user, player):
+    return _login_client(user).get(
+        reverse("pingpong:player_detail", args=[player.pk])
+    ).context
+
+
+@pytest.mark.django_db
+class TestPlayerFiguresDoNotDependOnTheViewer:
+    """KAN-172: one shared entry, so it must hold the player's whole record."""
+
+    @pytest.fixture
+    def world(self):
+        (a_user, a), (b_user, b), (c_user, c), (d_user, d) = (
+            _verified_user_with_player() for _ in range(4)
+        )
+        staff, _ = _verified_user_with_player()
+        staff.is_staff = True
+        staff.save()
+        for won in (True, True, False):
+            _result(a, b, p1_wins=won)
+        with_c = _result(a, c)
+        return {
+            "a": a, "with_c": with_c,
+            "users": {"a": a_user, "b": b_user, "c": c_user, "d": d_user, "staff": staff},
+        }
+
+    @pytest.mark.parametrize("first", ["a", "b", "c", "d", "staff"])
+    def test_the_figures_are_the_same_whoever_opens_the_page_first(self, world, first):
+        cache.clear()
+        order = [first] + [name for name in world["users"] if name != first]
+        for name in order:
+            ctx = _player_page(world["users"][name], world["a"])
+            assert {k: ctx[k] for k in PLAYER_FIGURES} == {
+                "total_matches": 4, "wins": 3, "losses": 1, "win_rate": 75,
+                "current_streak": 1, "streak_type": "win",
+                "longest_win_streak": 2, "longest_loss_streak": 1,
+            }, name
+
+    @pytest.mark.parametrize("warm", [False, True])
+    def test_the_match_list_stays_filtered_by_viewer(self, world, warm):
+        cache.clear()
+        if warm:
+            _player_page(world["users"]["a"], world["a"])
+
+        def listed(name):
+            return [m.pk for m in _player_page(world["users"][name], world["a"])["matches"]]
+
+        assert listed("c") == [world["with_c"].pk]
+        assert listed("d") == []
+        assert len(listed("a")) == 4
+
+    def test_a_live_match_is_never_counted(self, world):
+        """`all_objects` includes live matches; the scoped manager does not."""
+        # `is_confirmed` is vacuously True while nobody is verified.
+        live = MatchFactory(player1=world["a"], player2=PlayerFactory())
+        Match.all_objects.filter(pk=live.pk).update(is_live=True, is_confirmed=True)
+        cache.clear()
+
+        assert _player_page(world["users"]["a"], world["a"])["total_matches"] == 4
+
+    def test_confirming_a_match_refreshes_the_figures_at_once(self, world):
+        a = world["a"]
+        a_user, c_user = world["users"]["a"], world["users"]["c"]
+        _player_page(c_user, a)
+        _result(a, PlayerFactory(with_user=True), p1_wins=False)
+
+        for user in (c_user, a_user):
+            ctx = _player_page(user, a)
+            assert (ctx["total_matches"], ctx["losses"]) == (5, 2)
+            assert (ctx["current_streak"], ctx["streak_type"]) == (1, "loss")
+
+
+def _h2h(user, p1, p2):
+    resp = _login_client(user).get(
+        reverse("pingpong:head_to_head"), {"player1": p1.pk, "player2": p2.pk}
+    )
+    assert resp.status_code == 200
+    return resp.context
+
+
+def _sides(ctx):
+    """Every per-player figure on the page, as (player1's, player2's)."""
+    names = (
+        "match_wins", "game_wins", "match_win_rate", "game_win_rate", "dominant",
+        "max_margin", "recent_wins", "win_pct", "rating", "rd",
+    )
+    one, two = (
+        {name: ctx[f"{side}_{name}"] for name in names} for side in ("player1", "player2")
+    )
+    one["avg_score"], two["avg_score"] = ctx["avg_p1_score"], ctx["avg_p2_score"]
+    one["player"], two["player"] = ctx["player1"], ctx["player2"]
+    return one, two
+
+
+@pytest.mark.django_db
+class TestHeadToHeadIsNotSharedBetweenViewers:
+    """KAN-172: only viewers who see every match of the pair share an entry."""
+
+    @pytest.fixture
+    def pair(self):
+        a_user, a = _verified_user_with_player()
+        b_user, b = _verified_user_with_player()
+        outsider, _ = _verified_user_with_player()
+        _result(a, b)
+        _result(a, b)
+        _result(a, b, p1_wins=False, scores=(11, 8))
+        cache.clear()
+        return a_user, a, b_user, b, outsider
+
+    def test_an_outsider_opening_first_does_not_blank_the_page(self, pair):
+        a_user, a, b_user, b, outsider = pair
+        assert _h2h(outsider, a, b)["has_data"] is False
+        for user in (a_user, b_user):
+            assert _h2h(user, a, b)["total_matches"] == 3
+
+    @pytest.mark.parametrize("warm_as", ["player", "staff"])
+    @pytest.mark.parametrize("swapped", [False, True])
+    def test_an_outsider_never_receives_a_players_entry(self, pair, warm_as, swapped):
+        a_user, a, _, b, outsider = pair
+        warmer = a_user
+        if warm_as == "staff":
+            warmer, _ = _verified_user_with_player()
+            warmer.is_staff = True
+            warmer.save()
+        assert _h2h(warmer, a, b)["total_matches"] == 3
+        assert _h2h(warmer, b, a)["total_matches"] == 3
+
+        ctx = _h2h(outsider, *((b, a) if swapped else (a, b)))
+
+        assert ctx["has_data"] is False
+        assert "matches" not in ctx and "total_matches" not in ctx
+        assert ctx["has_point_comparison"] is False
+        assert _h2h(a_user, a, b)["total_matches"] == 3
+
+    def test_an_outsider_sees_only_the_championship_match_they_may_see(self, pair):
+        """Partly visible is the dangerous case: both the match figures and
+        the point fold are non-empty, and wrong for everyone else."""
+        from pingpong.models import MatchPointSummary
+
+        a_user, a, _, b, outsider = pair
+        cup = ChampionshipFactory(with_entries=[[a], [b], [outsider.player]])
+        everything = list(Match.all_objects.filter(participants__player=a))
+        visible = everything[0]
+        Match.all_objects.filter(pk=visible.pk).update(championship=cup)
+        for match in everything:
+            for player, side in ((a, 1), (b, 2)):
+                MatchPointSummary.objects.create(
+                    match=match, player=player, side=side,
+                    serve_won=6, serve_total=10, receive_won=5, receive_total=10,
+                    points_won=11, points_total=20,
+                )
+
+        def figures(user):
+            ctx = _h2h(user, a, b)
+            return ctx["total_matches"], ctx["point_h2h_player1"].points.total
+
+        for first, second in ((outsider, a_user), (a_user, outsider)):
+            cache.clear()
+            seen = {user.pk: figures(user) for user in (first, second)}
+            assert seen[outsider.pk] == (1, 20)
+            assert seen[a_user.pk] == (3, 60)
+
+    @pytest.mark.parametrize("warm", [None, "same", "swapped"])
+    def test_swapping_the_players_swaps_every_figure(self, pair, warm):
+        a_user, a, _, b, _ = pair
+        if warm:
+            _h2h(a_user, *((a, b) if warm == "same" else (b, a)))
+        else:
+            cache.clear()
+        a_left, b_right = _sides(_h2h(a_user, a, b))
+        if not warm:
+            cache.clear()
+        ctx = _h2h(a_user, b, a)
+        b_left, a_right = _sides(ctx)
+
+        assert (a_left["player"], b_left["player"]) == (a, b)
+        assert a_left == a_right
+        assert b_left == b_right
+        assert (a_left["match_wins"], b_left["match_wins"]) == (2, 1)
+        assert (a_left["max_margin"], b_left["max_margin"]) == (6, 3)
+        assert a_left["win_pct"] != b_left["win_pct"]
+        # The charts and the match table are drawn from player 1's side too.
+        assert [m["margin"] for m in json.loads(ctx["match_margins_json"])] == [-3, -3, 3]
+        assert [m.player1_won for m in ctx["matches"]] == [True, False, False]
+
+    def test_confirming_a_match_refreshes_both_orders(self, pair):
+        a_user, a, _, b, _ = pair
+        _h2h(a_user, a, b)
+        _h2h(a_user, b, a)
+        _result(b, a)
+
+        assert _h2h(a_user, a, b)["total_matches"] == 4
+        assert _h2h(a_user, b, a)["total_matches"] == 4
+
+
+@pytest.mark.django_db
+class TestEntriesFromBeforeKan172AreNeverRead:
+    """They may hold one viewer's slice of the record, and survive a deploy."""
+
+    def test_poisoned_entries_are_ignored(self):
+        user, a = _verified_user_with_player()
+        _, b = _verified_user_with_player()
+        _result(a, b)
+        cache.clear()
+        low, high = sorted([a.pk, b.pk])
+        poison = dict.fromkeys(PLAYER_FIGURES, 99)
+        cache.set(f"player_stats_{a.pk}", poison, None)
+        cache.set(f"h2h_{low}_{high}", {"player1": b, "player2": a, "has_data": False}, None)
+        cache.set(f"h2h_point_stats_{low}_{high}", {"poison": True}, None)
+        cache.set(f"player_point_stats_{a.pk}", {"poison": True}, None)
+
+        assert _player_page(user, a)["total_matches"] == 1
+        ctx = _h2h(user, a, b)
+        assert ctx["player1"] == a
+        assert ctx["total_matches"] == 1
 
 
 # ===========================================================================

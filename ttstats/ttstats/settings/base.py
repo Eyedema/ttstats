@@ -172,6 +172,8 @@ SESSION_COOKIE_AGE = 1209600  # 2 weeks
 # CSRF security
 CSRF_COOKIE_HTTPONLY = True  # Prevent JavaScript access to CSRF token
 CSRF_COOKIE_SAMESITE = 'Lax'
+# A form sent with a stale token gets the app's own page, not Django's (KAN-183).
+CSRF_FAILURE_VIEW = 'pingpong.error_views.csrf_failure'
 
 # Default email settings (override in prod.py)
 DEFAULT_FROM_EMAIL = 'noreply@localhost'

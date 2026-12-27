@@ -7,6 +7,7 @@ paths:
   - "ttstats/pingpong/forms.py"
   - "ttstats/pingpong/player_hues.py"
   - "ttstats/pingpong/context_processors.py"
+  - "ttstats/pingpong/error_views.py"
   - "tailwind.config.js"
   - "tests/e2e/**"
   - "scripts/perf.mjs"
@@ -30,7 +31,11 @@ How to verify any of this in a real browser: the `frontend-verification` skill.
   all by re-pointing it (KAN-146), so never name an amber colour directly.
 - Semantic aliases (`background`, `card`, `muted`, `primary`, ...) are remapped,
   not replaced. Don't reintroduce literal palette classes (`bg-white`,
-  `blue-100`): they can't flip with the theme.
+  `blue-100`) or raw `hsl()`: they can't flip with the theme.
+  `test_template_palette.py` sweeps for them; `theme-readability*.spec.js`
+  measures contrast in both themes (KAN-171).
+- White on `paddle` is 3.8:1. Where button text must reach 4.5:1, add
+  `bg-paddle-600`, as Notifications does.
 - **Radius is 0 everywhere, `rounded-full` included.** The live ball gets its
   circle from `.dot` in app.css.
 - **Player hues** come from `player_hues.py`, keyed on pk. Use
@@ -42,6 +47,31 @@ How to verify any of this in a real browser: the `frontend-verification` skill.
   hosts, so a Google Fonts link would silently fall back to system-ui.
 - **Movement is an arrow PLUS a signed number**; zero is an em dash. Colour is
   never the only signal.
+
+## Shared page components (KAN-173)
+
+Build pages from these before writing markup; add a missing part here, not a
+one-off. All are includes in `templates/pingpong/`; `test_page_components.py`
+covers their edge cases. An include sees the page's context: add `only` if the
+page has its own `size`, `level`, `note` or `text`.
+
+| Part | Inputs (optional in brackets) | Use for |
+| --- | --- | --- |
+| `_player_tile.html` | `player`, [`size="lg"`] | The hue square with an initial: list row, or page header with `lg`. Decoration, so print the name beside it (`player_link`). `None` gives "?". |
+| `_section.html` | `title`, [`level`=2, `link_url`, `link_label`] | Every section heading. The content follows as a sibling. |
+| `_match_row.html` | `match`, [`pov`, `date_format`="D d"] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
+| `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
+| `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
+| `_achievement_badge.html` | `achievement`, [`earned`, `progress`] | Icon, name, tier, earned or "6 of 10". |
+
+- **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
+  participants; then a row costs no query. `pov` is deliberately not called
+  `player`: the player page has a `player` in its context.
+- **A tier is a word, one to three bars, and a box that gets heavier** (thin
+  outline, thick outline, solid). Never a metal colour: gold is amber.
+- `{% url '...' as x %}` first, then pass `x` as `link_url` / `action_url`.
+- Small text gets its 44px target from padding plus an equal negative margin
+  (`-my-3.5 py-3.5`), so the layout doesn't move. `page-components*.spec.js`.
 
 ## Icons are inlined symbols, not `<img>`
 
@@ -106,7 +136,8 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   `id`**, or every swap after the first silently does nothing.
 - Use `hx-push-url="true"` where a full submit used to be.
 - Tom Select hides the real `<select>`; re-dispatch a bubbling `change` from its
-  `onChange`.
+  `onChange`. Its styling is a token-only `<style>` block in `match_form.html`,
+  the one page that loads it (CSS byte budget), matched to `.field-input`.
 - `<body>` carries `hx-headers` with the CSRF token.
 - **`from:` in `hx-trigger` takes a CSS selector.** `[value!='custom']` threw and
   killed the leaderboard's Period control. Event filters need `new Function()`,
@@ -182,6 +213,24 @@ tap that never registered.
   `pointer-events:none` is load-bearing (it sits over the header controls).
   `pageshow`/`pagehide` clear it for bfcache.
 - `GZipMiddleware` sits directly below WhiteNoise so static hits never reach it.
+
+## Error pages (KAN-183)
+
+`404.html`, `403.html`, `403_csrf.html` and `500.html` share
+`pingpong/_error_base.html`; views in `pingpong/error_views.py`, wired by
+`handler403/404/500` (`urls.py`) and `CSRF_FAILURE_VIEW` (`base.py`).
+
+- **Rendered without a request**, and never extending `base.html`: no user,
+  query, session, CSRF token, script or identity meta. The 500 may run with the
+  database and Redis down.
+- **No `{% static %}`**: the view passes `stylesheet_url`, "" if the manifest
+  can't name it, and the inline styles then carry the page.
+- The 404 never says whether the thing exists, and no page shows the
+  exception's message.
+- "Reload the page" is a GET of the checked same-origin Referer, not of the
+  POST's URL (often a blank 405); a 500 after a POST does the same.
+- With `DEBUG=True` (dev, e2e) Django keeps its own 404 and 500: test those in
+  `test_error_pages.py`. `error-pages*.spec.js` covers the expired form.
 
 ## Motion and materials
 

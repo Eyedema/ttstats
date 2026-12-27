@@ -1,6 +1,7 @@
 ---
 paths:
   - "ttstats/pingpong/cache_utils.py"
+  - "ttstats/pingpong/point_rollups.py"
   - "ttstats/pingpong/management/commands/cache_control.py"
   - "ttstats/pingpong/management/commands/warm_cache.py"
   - "ttstats/ttstats/settings/*.py"
@@ -29,6 +30,16 @@ the single source of the namespace.
   deploy in Redis.
 - **Never cache a per-viewer list under a club key**: the club prefix does not
   separate members, so whoever warms it fills it for everyone (Today's "Lately").
+- **A figure shared by the club must not be computed from a viewer-filtered
+  manager** (KAN-172). `Match.objects` returns only what the viewer may see, so
+  the first visitor's slice becomes everyone's number. Either compute from
+  `scope_to_active_club(Match.all_objects.filter(..., is_live=False))`
+  (`player_stats_key`; `all_objects` includes live matches), or let only viewers
+  who see every row read *and* write the entry (`h2h_key`: the two players and
+  staff; anyone else is computed uncached, the point fold included).
+- **A blob written from one player's side carries the order in its key**:
+  `h2h_key(a, b)` and `h2h_key(b, a)` are two entries; `h2h_keys()` lists all a
+  match must clear.
 - A viewer with no club gets its own `noclub:` namespace.
 - **A player's keys are namespaced by that player's club, not the viewer's.**
 - **A cross-club match invalidates both clubs.**
@@ -42,6 +53,9 @@ the single source of the namespace.
   `leaderboard_key(scope, top_x)` = `{club}leaderboard_{gen}_g2_season{id|all}_{fmt}_{top}`,
   `player_rank_key(player)` = `{club}g2_player_rank_{pk}` (the nav reading),
   `rating_history_key(player)` = `{club}g2_rating_history_{pk}`.
+- **Record keys** (`player_stats_key`, `player_point_stats_key`, `h2h_key`,
+  `h2h_point_stats_key`) carry `RECORD_INFIX` (`r2_`), so pre-KAN-172 entries
+  are never read. Change the infix when the meaning of the values changes.
 - `cache_control --bump-leaderboard` bumps every club; run it after any deploy
   that changes a cached rating payload's shape.
 - A club-on nav key is `club{player.club_id}:g2_player_rank_{pk}`, and the rank

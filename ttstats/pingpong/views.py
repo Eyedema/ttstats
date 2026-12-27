@@ -2,6 +2,7 @@ import json
 import logging
 import threading
 from dataclasses import dataclass
+from itertools import groupby
 from urllib.parse import urlencode
 from datetime import datetime
 from typing import Any
@@ -485,18 +486,21 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
         context['can_edit'] = player.user_can_edit(self.request.user)
 
         # Try cache for aggregate stats (10 minute TTL)
-        # Namespaced by the player's own club: these are that player's stats,
-        # not a per-viewer view of them.
-        stats_cache_key = f'{cache_utils.club_prefix(player.club)}player_stats_{player.pk}'
+        # These are that player's stats, not a per-viewer view of them.
+        stats_cache_key = cache_utils.player_stats_key(player)
         cached_stats = cache.get(stats_cache_key)
 
         if cached_stats is None:
-            # Cache miss - fetch and compute stats
-            # Use is_confirmed=True to filter at DB level
-            all_matches = Match.objects.filter(
-                participants__player=player,
-                is_confirmed=True,
-            ).prefetch_related(participants_prefetch()).order_by('-date_played')
+            # `all_objects`, not `objects`: the entry is shared by the club, so
+            # it must not hold only the matches the first visitor may see.
+            # That manager also returns live matches, hence `is_live=False`.
+            all_matches = scope_to_active_club(
+                Match.all_objects.filter(
+                    participants__player=player,
+                    is_confirmed=True,
+                    is_live=False,
+                )
+            ).prefetch_related(participants_prefetch()).order_by('-date_played', '-pk')
 
             confirmed_matches = list(all_matches)
 
@@ -517,11 +521,12 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
             }
             cache.set(stats_cache_key, cached_stats, 600)
 
-        # Always fetch paginated matches fresh (lightweight with DB-level filtering)
+        # The list, unlike the figures above, holds only what this viewer may
+        # see, so it is never cached.
         confirmed_matches_qs = Match.objects.filter(
             participants__player=player,
             is_confirmed=True,
-        ).prefetch_related(participants_prefetch()).order_by('-date_played')
+        ).prefetch_related(participants_prefetch()).order_by('-date_played', '-pk')
 
         from django.core.paginator import Paginator, EmptyPage, PageNotAnInteger
 
@@ -622,37 +627,23 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
         }
 
     def _calculate_streaks(self, matches):
-        current_streak = streak_type = 0
-        longest_win = longest_loss = win_streak = loss_streak = 0
+        """Runs of wins and losses in `matches`, which must be newest first.
 
-        for match in matches:
-            player_won = _player_won(self.object, match)
-
-            if player_won:
-                if streak_type != 'win':
-                    longest_loss = max(longest_loss, loss_streak)
-                    loss_streak = win_streak = 0
-                    streak_type = 'win'
-                win_streak += 1
-                current_streak = win_streak
-            elif match.winner_side:  # Loss
-                if streak_type != 'loss':
-                    longest_win = max(longest_win, win_streak)
-                    win_streak = loss_streak = 0
-                    streak_type = 'loss'
-                loss_streak += 1
-                current_streak = loss_streak
-
-        if streak_type == 'win':
-            longest_win = max(longest_win, win_streak)
-        elif streak_type == 'loss':
-            longest_loss = max(longest_loss, loss_streak)
+        The current streak is the newest run, so the first one met.
+        """
+        results = [
+            'win' if _player_won(self.object, match) else 'loss'
+            for match in matches
+            if match.winner_side is not None
+        ]
+        runs = [(kind, len(list(run))) for kind, run in groupby(results)]
+        streak_type, current_streak = runs[0] if runs else (None, 0)
 
         return {
             'current_streak': current_streak,
             'streak_type': streak_type,
-            'longest_win_streak': longest_win,
-            'longest_loss_streak': longest_loss,
+            'longest_win_streak': max((n for kind, n in runs if kind == 'win'), default=0),
+            'longest_loss_streak': max((n for kind, n in runs if kind == 'loss'), default=0),
         }
 
 
@@ -1259,7 +1250,6 @@ class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["locations"] = Location.objects.all()
         # Play's "Record a match": "Start match" is the main button.
         context["games_mode"] = self.request.GET.get("mode") == "games"
 
@@ -1461,7 +1451,6 @@ class MatchUpdateView(LoginRequiredMixin, UpdateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["locations"] = Location.objects.all()
         context["is_complete"] = bool(self.object.winner_side)
         return context
 
@@ -1631,12 +1620,12 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
             player1 = get_object_or_404(Player, pk=player1_id)
             player2 = get_object_or_404(Player, pk=player2_id)
 
-            # Try cache first (30 minute TTL)
-            h2h_cache_key = (
-                f'{cache_utils.club_prefix(player1.club)}'
-                f'h2h_{min(player1.pk, player2.pk)}_{max(player1.pk, player2.pk)}'
-            )
-            cached_h2h = cache.get(h2h_cache_key)
+            # Try cache first (30 minute TTL). Everyone else's figures come
+            # from the matches they may see, so they neither read the shared
+            # entry (a leak) nor write it (wrong for the players).
+            h2h_cache_key = cache_utils.h2h_key(player1, player2)
+            use_cache = self._sees_every_match_of(player1, player2)
+            cached_h2h = cache.get(h2h_cache_key) if use_cache else None
 
             if cached_h2h is not None:
                 context.update(cached_h2h)
@@ -1646,7 +1635,9 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
                 # folding it in here would give one figure two TTLs and two
                 # ways to go stale.
                 context.update(
-                    self._point_comparison(player1, player2, cached_h2h.get("matches"))
+                    self._point_comparison(
+                        player1, player2, cached_h2h.get("matches"), use_cache=True
+                    )
                 )
                 return context
 
@@ -1668,7 +1659,7 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
                 .filter(participants__player=player1)
                 .filter(participants__player=player2)
                 .prefetch_related("games", participants_prefetch())
-                .order_by("date_played")
+                .order_by("date_played", "pk")
             )
 
             matches = [cache_side_players(m) for m in all_matches]
@@ -1794,20 +1785,12 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
                 # Match margins (for average margin per match chart)
                 match_margins = []
                 for match in matches:
-                    if _player_won(player1, match):
-                        margin = (
-                            match.team1_score - match.team2_score
-                            if match.cached_player1 == player1
-                            else match.team2_score - match.team1_score
-                        )
-                    elif _player_won(player2, match):
-                        margin = -(
-                            match.team1_score - match.team2_score
-                            if match.cached_player1 == player1
-                            else match.team2_score - match.team1_score
-                        )
-                    else:
-                        margin = 0
+                    # From player1's side: negative when player1 lost.
+                    margin = (
+                        match.player1_score - match.player2_score
+                        if match.winner_side is not None
+                        else 0
+                    )
 
                     match_margins.append(
                         {
@@ -1874,11 +1857,14 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
 
                 # Cache for 30 minutes. The prediction is deliberately NOT in
                 # the blob: it depends on the viewer's rating system.
-                cache.set(h2h_cache_key, h2h_data, 1800)
+                if use_cache:
+                    cache.set(h2h_cache_key, h2h_data, 1800)
                 context.update(h2h_data)
                 context.update(self._prediction(player1, player2))
                 context.update(
-                    self._point_comparison(player1, player2, h2h_data["matches"])
+                    self._point_comparison(
+                        player1, player2, h2h_data["matches"], use_cache=use_cache
+                    )
                 )
             else:
                 h2h_data = {
@@ -1887,12 +1873,25 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
                     "has_data": False,
                     "has_2v2_matches": has_2v2_matches,
                 }
-                cache.set(h2h_cache_key, h2h_data, 1800)
+                if use_cache:
+                    cache.set(h2h_cache_key, h2h_data, 1800)
                 context.update(h2h_data)
                 context.update(self._prediction(player1, player2))
-                context.update(self._point_comparison(player1, player2, []))
+                context.update(self._point_comparison(player1, player2, [], use_cache=use_cache))
 
         return context
+
+    def _sees_every_match_of(self, player1, player2):
+        """May this viewer share the pair's cache entry?
+
+        Only the two players and staff: for them `Match.objects` returns every
+        match of the pair in the club, so they would all compute the same blob.
+        """
+        user = self.request.user
+        if user.is_staff or user.is_superuser:
+            return True
+        player = getattr(user, "player", None)
+        return player is not None and player.pk in (player1.pk, player2.pk)
 
     def _prediction(self, player1, player2):
         """Head-to-head win chance (not cached).
@@ -1912,7 +1911,7 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
         return prediction
 
     @staticmethod
-    def _point_comparison(player1, player2, shared_matches):
+    def _point_comparison(player1, player2, shared_matches, *, use_cache):
         """Both players' point records over the matches they shared (S2.7).
 
         **Restricted at the query level, never by subtracting a career.**
@@ -1940,7 +1939,9 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
         if not match_ids:
             return {"has_point_comparison": False}
 
-        stats = point_rollups.head_to_head_point_stats(player1, player2, match_ids)
+        stats = point_rollups.head_to_head_point_stats(
+            player1, player2, match_ids, use_cache=use_cache
+        )
         one, two = stats[player1.pk], stats[player2.pk]
         if not one.has_sample and not two.has_sample:
             return {"has_point_comparison": False}
@@ -2495,7 +2496,6 @@ class ScheduledMatchConvertView(LoginRequiredMixin, CreateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['scheduled_match'] = self.scheduled_match
-        context['locations'] = Location.objects.all()
         return context
 
     def get_success_url(self):

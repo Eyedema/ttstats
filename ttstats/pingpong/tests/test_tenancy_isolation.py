@@ -35,6 +35,7 @@ from .conftest import (
     ClubMembershipFactory,
     GameFactory,
     LiveLobbyFactory,
+    LocationFactory,
     MatchFactory,
     PlayerFactory,
     ScheduledMatchFactory,
@@ -320,6 +321,7 @@ class Tenant:
         ClubMembershipFactory(club=self.club, user=self.user)
 
         self.other_player = PlayerFactory(name=f"{marker}Rival", club=self.club)
+        self.location = LocationFactory(name=f"{marker}Hall", club=self.club)
 
         self.match = MatchFactory(player1=self.player, player2=self.other_player)
         GameFactory(match=self.match, game_number=1, team1_score=11, team2_score=5)
@@ -538,6 +540,18 @@ class TestNoClubBDataInAnyRenderedPage:
             f"{name} leaked Club B data into a Club A user's page"
         )
 
+    @pytest.mark.parametrize("config,name", DETAIL_URLS)
+    def test_no_club_b_marker_on_club_a_detail_pages(
+        self, request, config, name, alpha, bravo
+    ):
+        """Your own object's page can still leak: an edit form lists choices
+        that have nothing to do with the pk in the URL (KAN-169)."""
+        request.getfixturevalue(config)
+        response = _fetch(alpha.client(), name, _url(name, alpha))
+        assert BRAVO not in response.content.decode(errors="ignore"), (
+            f"{name} leaked Club B data into a Club A user's page"
+        )
+
     @pytest.mark.usefixtures("tenancy_flags")
     def test_the_marker_check_would_actually_catch_a_leak(self, bravo):
         """A control: Club B's own user must see the marker.
@@ -628,6 +642,74 @@ class TestLeaderboardCacheIsNotShared:
         cache_utils.invalidate_leaderboard(club=alpha.club)
         after = cache.get(f"leaderboard_generation:{bravo.club.pk}")
         assert before == after
+
+
+@pytest.mark.django_db
+@CLUBS_ON
+class TestPlayerFiguresCountOneClub:
+    """KAN-172: the player page's figures skip the *user* filter, so they must
+    apply the club filter themselves."""
+
+    @pytest.fixture
+    def guest_match(self, alpha, bravo):
+        """Alpha's player also has a confirmed, point-scored win in Bravo."""
+        from pingpong.models import MatchPointSummary
+
+        match = MatchFactory(player1=alpha.player, player2=bravo.player)
+        for n in (1, 2, 3):
+            GameFactory(match=match, game_number=n, team1_score=11, team2_score=5)
+        confirm_match_silent(match)
+        Match.all_objects.filter(pk=match.pk).update(club=bravo.club, is_confirmed=True)
+        for played, points in ((alpha.match, 20), (match, 500)):
+            MatchPointSummary.objects.create(
+                match=played, player=alpha.player, side=1,
+                points_won=points, points_total=points,
+            )
+        cache.clear()
+        return match
+
+    @pytest.mark.parametrize("staff", [False, True])
+    def test_a_match_in_another_club_is_not_counted(self, alpha, guest_match, staff):
+        alpha.user.is_staff = staff
+        alpha.user.save()
+        ctx = alpha.client().get(
+            reverse("pingpong:player_detail", args=[alpha.player.pk])
+        ).context
+
+        assert ctx["total_matches"] == 1
+        assert ctx["wins"] == 1
+        assert ctx["current_streak"] == 1
+        assert ctx["point_stats"].points.total == 20
+
+    def test_a_clubmate_sees_the_same_figures(self, alpha, guest_match):
+        clubmate = UserFactory()
+        PlayerFactory(user=clubmate, club=alpha.club)
+        ClubMembershipFactory(club=alpha.club, user=clubmate)
+        client = Client()
+        client.force_login(clubmate)
+
+        url = reverse("pingpong:player_detail", args=[alpha.player.pk])
+        first = client.get(url).context
+        own = alpha.client().get(url).context
+
+        assert first["total_matches"] == own["total_matches"] == 1
+        assert list(first["matches"]) == []
+
+    def test_head_to_head_counts_one_club(self, alpha, bravo):
+        """The same pair met in both clubs; staff see all of *this* club only."""
+        elsewhere = MatchFactory(player1=alpha.player, player2=alpha.other_player)
+        for n in (1, 2, 3):
+            GameFactory(match=elsewhere, game_number=n, team1_score=11, team2_score=5)
+        confirm_match_silent(elsewhere)
+        Match.all_objects.filter(pk=elsewhere.pk).update(club=bravo.club, is_confirmed=True)
+        cache.clear()
+
+        pair = {"player1": alpha.player.pk, "player2": alpha.other_player.pk}
+        url = reverse("pingpong:head_to_head")
+        for staff in (True, False):
+            alpha.user.is_staff = staff
+            alpha.user.save()
+            assert alpha.client().get(url, pair).context["total_matches"] == 1
 
 
 # ---------------------------------------------------------------------------

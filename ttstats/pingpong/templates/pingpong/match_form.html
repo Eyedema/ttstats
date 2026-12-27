@@ -11,131 +11,105 @@
 <!-- Tom Select CSS -->
 <link href="{% static 'pingpong/css/vendor/tom-select.bootstrap5.min.css' %}" rel="stylesheet">
 <style>
-    /* Custom styling for Tom Select to match shadcn/ui */
-    .ts-wrapper.form-select .ts-control,
-    .ts-wrapper.single .ts-control {
-        border: 1px solid hsl(214.3 31.8% 91.4%) !important;
-        border-radius: 0.375rem !important;
-        background-color: white !important;
-        padding: 0.5rem 0.75rem !important;
-        min-height: 3rem !important;
-        font-size: 1rem !important;
-        line-height: 1.5 !important;
+    /* Tom Select, made to look like the .field-input beside it (KAN-171).
+       Every colour is a token from app.css, so the picker follows the theme.
+       It lives here, not in app.css, because only this page loads the widget
+       and the shared stylesheet has a byte budget. The select's own
+       `player-select` class is copied onto the wrapper: naming it outranks
+       the vendor rules without !important. */
+    .ts-wrapper.player-select.single .ts-control {
+        min-height: 3rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid rgb(var(--court-line));
+        border-radius: 0;
+        background: rgb(var(--court-raised));
+        color: rgb(var(--bone));
     }
 
-    @media (min-width: 768px) {
-        .ts-wrapper.form-select .ts-control,
-        .ts-wrapper.single .ts-control {
-            font-size: 0.875rem !important;
-            line-height: 1.25rem !important;
-        }
+    .ts-wrapper.player-select .ts-control input {
+        color: rgb(var(--bone));
     }
 
-    .ts-wrapper.form-select .ts-control:focus,
-    .ts-wrapper.single .ts-control:focus {
-        outline: none !important;
-        border-color: hsl(222.2 84% 4.9%) !important;
-        box-shadow: 0 0 0 2px hsl(222.2 84% 4.9% / 0.2) !important;
+    .ts-wrapper.player-select .ts-control input::placeholder {
+        color: rgb(var(--bone-muted));
+        opacity: 1;
     }
 
-    /* CRITICAL: Force white background on ALL dropdowns */
-    .ts-dropdown,
-    .ts-wrapper .ts-dropdown,
-    .ts-dropdown.form-select,
-    .ts-dropdown.single {
-        background-color: white !important;
-        border: 1px solid hsl(214.3 31.8% 91.4%) !important;
-        border-radius: 0.375rem !important;
-        box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1) !important;
-        margin-top: 0.25rem !important;
+    /* The same ring as .field-input:focus. */
+    .ts-wrapper.player-select.single.focus .ts-control {
+        box-shadow: 0 0 0 2px rgb(var(--court)), 0 0 0 4px rgb(var(--paddle));
     }
 
-    /* Dropdown content wrapper */
-    .ts-dropdown-content,
-    .ts-wrapper .ts-dropdown-content {
-        background-color: white !important;
+    /* The caret. The vendor one is an image, which cannot take a token. */
+    .ts-wrapper.player-select.single .ts-control::after {
+        content: "";
+        display: block;
+        position: absolute;
+        top: 50%;
+        right: 1rem;
+        width: 0.5rem;
+        height: 0.5rem;
+        margin-top: -0.375rem;
+        border: solid rgb(var(--bone));
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
     }
 
-    /* Options styling */
-    .ts-dropdown .option,
-    .ts-wrapper .ts-dropdown .option {
-        padding: 0.5rem 0.75rem !important;
-        cursor: pointer !important;
-        background-color: white !important;
-        color: hsl(222.2 84% 4.9%) !important;
+    .ts-wrapper.player-select.single.dropdown-active .ts-control::after {
+        margin-top: -0.125rem;
+        transform: rotate(225deg);
     }
 
-    .ts-dropdown .option:hover,
-    .ts-wrapper .ts-dropdown .option:hover,
-    .ts-dropdown .option.active,
-    .ts-wrapper .ts-dropdown .option.active {
-        background-color: hsl(210 40% 96.1%) !important;
-        color: hsl(222.2 47.4% 11.2%) !important;
+    .ts-wrapper.player-select .ts-dropdown {
+        margin-top: 0.375rem;
+        border: 1px solid rgb(var(--court-edge));
+        border-radius: 0;
+        background: rgb(var(--court-overlay));
+        box-shadow: none;
+        color: rgb(var(--bone));
     }
 
-    .ts-dropdown .option.selected,
-    .ts-wrapper .ts-dropdown .option.selected {
-        background-color: hsl(222.2 47.4% 11.2%) !important;
-        color: hsl(210 40% 98%) !important;
+    .ts-wrapper.player-select .ts-dropdown-content {
+        padding: 0;
     }
 
-    .ts-wrapper.disabled .ts-control,
-    .ts-wrapper.disabled .ts-control * {
-        cursor: not-allowed !important;
-        background-color: hsl(210 40% 96.1%) !important;
-        opacity: 0.6 !important;
+    .ts-wrapper.player-select .ts-dropdown .option,
+    .ts-wrapper.player-select .ts-dropdown .no-results {
+        min-height: 44px;
+        padding: 0.75rem;
     }
 
-    /* Error state */
-    .ts-wrapper.error .ts-control {
-        border-color: hsl(0 84.2% 60.2%) !important;
+    /* Hovered, or reached with the arrow keys. */
+    .ts-wrapper.player-select .ts-dropdown .option:hover,
+    .ts-wrapper.player-select .ts-dropdown .option.active {
+        background: rgb(var(--court-line));
+        color: rgb(var(--bone));
     }
 
-    /* Search input styling */
-    .ts-wrapper .ts-control input,
-    .ts-control input {
-        font-size: 1rem !important;
-        color: hsl(222.2 84% 4.9%) !important;
-        background-color: transparent !important;
+    /* Weight and a bar, so colour is not the only signal. */
+    .ts-wrapper.player-select .ts-dropdown .option.selected {
+        box-shadow: inset 4px 0 0 rgb(var(--bone));
+        font-weight: 800;
     }
 
-    @media (min-width: 768px) {
-        .ts-wrapper .ts-control input,
-        .ts-control input {
-            font-size: 0.875rem !important;
-        }
+    /* The searched-for letters. The vendor yellow is too close to the amber
+       that means "live". */
+    .ts-wrapper.player-select .ts-dropdown [data-selectable] .highlight {
+        background: none;
+        text-decoration: underline;
     }
 
-    .ts-dropdown .no-results,
-    .ts-wrapper .ts-dropdown .no-results {
-        padding: 0.5rem 0.75rem !important;
-        color: hsl(215.4 16.3% 46.9%) !important;
-        font-style: italic !important;
-        background-color: white !important;
+    .ts-wrapper.player-select .ts-dropdown .no-results {
+        color: rgb(var(--bone-muted));
     }
 
-    /* Remove default dropdown arrow since Tom Select has its own */
-    .ts-wrapper .ts-control::after {
-        border-color: hsl(222.2 84% 4.9%) transparent transparent !important;
-        border-style: solid !important;
-        border-width: 5px 5px 0 !important;
-        content: "" !important;
-        position: absolute !important;
-        right: 15px !important;
-        top: 50% !important;
-        margin-top: -2.5px !important;
+    .ts-wrapper.player-select.single.disabled .ts-control {
+        background: rgb(var(--court));
+        color: rgb(var(--bone-muted));
     }
 
-    .ts-wrapper.dropdown-active .ts-control::after {
-        border-width: 0 5px 5px !important;
-        margin-top: -7.5px !important;
-    }
-
-    /* Ensure optgroup headers also have white background */
-    .ts-dropdown .optgroup-header,
-    .ts-wrapper .ts-dropdown .optgroup-header {
-        background-color: white !important;
-        color: hsl(215.4 16.3% 46.9%) !important;
+    .field-error .ts-wrapper.player-select.single .ts-control {
+        border-color: rgb(var(--paddle));
     }
 </style>
 {% endblock %}
@@ -288,7 +262,7 @@
                         <p class="text-sm font-medium text-primary doubles-only hidden">Team 1</p>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Player 1 Field -->
-                            <div class="space-y-2">
+                            <div class="space-y-2 {{ form.player1.css_classes }}">
                                 <label class="text-sm font-medium leading-none" for="id_player1">
                                     Player 1
                                     {% if not is_staff %}<span class="text-muted-foreground text-xs">(You)</span>{% endif %}
@@ -302,7 +276,7 @@
                             </div>
 
                             <!-- Player 2 Field -->
-                            <div class="space-y-2">
+                            <div class="space-y-2 {{ form.player2.css_classes }}">
                                 <label class="text-sm font-medium leading-none" for="id_player2">
                                     Player 2
                                     {% if not is_staff %}<span class="text-muted-foreground text-xs singles-only">(Opponent)</span>{% endif %}
@@ -322,7 +296,7 @@
                         <p class="text-sm font-medium text-primary">Team 2</p>
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <!-- Player 3 Field -->
-                            <div class="space-y-2">
+                            <div class="space-y-2 {{ form.player3.css_classes }}">
                                 <label class="text-sm font-medium leading-none" for="id_player3">
                                     Player 3
                                     {% if not is_staff %}<span class="text-muted-foreground text-xs">(Opponent)</span>{% endif %}
@@ -335,7 +309,7 @@
                             </div>
 
                             <!-- Player 4 Field -->
-                            <div class="space-y-2">
+                            <div class="space-y-2 {{ form.player4.css_classes }}">
                                 <label class="text-sm font-medium leading-none" for="id_player4">
                                     Player 4
                                     {% if not is_staff %}<span class="text-muted-foreground text-xs">(Opponent)</span>{% endif %}

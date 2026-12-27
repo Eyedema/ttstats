@@ -92,14 +92,28 @@ def rating_history_key(player):
     return f'{club_prefix(player.club)}{RATING_INFIX}rating_history_{player.pk}'
 
 
-def player_point_stats_key(player):
-    """A player's folded point-level record (KAN-30).
+# Every player and head-to-head record key carries this infix. Entries written
+# before KAN-172 could hold one viewer's slice of the record (or, for a pair,
+# the other player's side of it) and survive a deploy in Redis, so they must
+# never be readable again. Change it if the meaning of these entries changes.
+RECORD_INFIX = "r2_"
+
+
+def player_stats_key(player):
+    """A player's aggregates: played, won, lost, win rate, streaks.
 
     Namespaced by the player's OWN club, not the viewer's -- these numbers
     summarise that player, so keying on the viewer would mean one entry per
-    viewer and a hit rate near zero. Same rule as `player_stats_*` above.
+    viewer and a hit rate near zero. The value must therefore be computed from
+    the player's whole record in that club, never a viewer-filtered manager.
     """
-    return f'{club_prefix(player.club)}player_point_stats_{player.pk}'
+    return f'{club_prefix(player.club)}{RECORD_INFIX}player_stats_{player.pk}'
+
+
+def player_point_stats_key(player):
+    """A player's folded point-level record (KAN-30). Same rules as
+    `player_stats_key`."""
+    return f'{club_prefix(player.club)}{RECORD_INFIX}player_point_stats_{player.pk}'
 
 
 def job_lock_key(name):
@@ -162,10 +176,33 @@ def cache_is_shared():
     return backend not in _PER_PROCESS_BACKENDS
 
 
+def h2h_key(player1, player2):
+    """The head-to-head page's figures, **as seen from player1's side**.
+
+    Order matters: A-B and B-A are two entries, because the blob holds
+    "player1 wins", margins and scores already turned towards player1.
+    `h2h_keys` lists both for invalidation.
+
+    Read and written only for viewers who see every match of the pair (see
+    `HeadToHeadStatsView`); anyone else's figures are never cached.
+    """
+    return f'{club_prefix(player1.club)}{RECORD_INFIX}h2h_{player1.pk}_{player2.pk}'
+
+
+def h2h_keys(player1, player2):
+    """Every head-to-head entry a match between these two makes stale."""
+    return [
+        h2h_key(player1, player2),
+        h2h_key(player2, player1),
+        h2h_point_stats_key(player1, player2),
+    ]
+
+
 def h2h_point_stats_key(player1, player2):
-    """The point-level head-to-head fold for a pair, order-independent."""
+    """The point-level head-to-head fold for a pair, order-independent (the
+    value is keyed by player pk). Same viewers as `h2h_key`."""
     low, high = sorted([player1.pk, player2.pk])
-    return f'{club_prefix(player1.club)}h2h_point_stats_{low}_{high}'
+    return f'{club_prefix(player1.club)}{RECORD_INFIX}h2h_point_stats_{low}_{high}'
 
 
 def invalidate_match_caches(match):
@@ -181,19 +218,14 @@ def invalidate_match_caches(match):
     keys_to_delete = []
     for player in side1 + side2:
         prefix = club_prefix(player.club)
-        keys_to_delete.append(f'{prefix}player_stats_{player.pk}')
+        keys_to_delete.append(player_stats_key(player))
         keys_to_delete.append(f'{prefix}pending_matches_{player.pk}')
         keys_to_delete.extend(_rating_keys(player))
         keys_to_delete.append(player_point_stats_key(player))
 
     # Invalidate head-to-head cache (singles only)
     if len(side1) == 1 and len(side2) == 1:
-        p1, p2 = side1[0], side2[0]
-        prefix = club_prefix(p1.club)
-        keys_to_delete.append(
-            f'{prefix}h2h_{min(p1.pk, p2.pk)}_{max(p1.pk, p2.pk)}'
-        )
-        keys_to_delete.append(h2h_point_stats_key(p1, p2))
+        keys_to_delete.extend(h2h_keys(side1[0], side2[0]))
 
     # Invalidate the club-wide dashboard caches.
     for club in _clubs_touched_by(match, side1 + side2):
@@ -237,7 +269,7 @@ def invalidate_player_caches(player):
     """
     prefix = club_prefix(player.club)
     keys_to_delete = [
-        f'{prefix}player_stats_{player.pk}',
+        player_stats_key(player),
         f'{prefix}pending_matches_{player.pk}',
         f'{prefix}dashboard_total_players',
         player_point_stats_key(player),
