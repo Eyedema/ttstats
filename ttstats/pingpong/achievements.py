@@ -10,10 +10,13 @@ Use Match.all_objects throughout to bypass row-level security.
 import logging
 from collections import Counter
 
+from django.db import transaction
 from django.db.models import F, Max, Prefetch, prefetch_related_objects
 
 from . import glicko2
-from .models import Achievement, Game, Match, PlayerAchievement, RatingChange, Side
+from .models import (
+    Achievement, Game, Match, MatchParticipant, PlayerAchievement, RatingChange, Side,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -97,11 +100,18 @@ def _ensure_match_prefetched(match):
     cache = getattr(match, "_prefetched_objects_cache", None)
     if cache is not None and "participants" in cache and "games" in cache:
         return
-    prefetch_related_objects(
-        [match],
-        "participants__player",
+    prefetch_related_objects([match], *_match_prefetches())
+
+
+def _match_prefetches():
+    """Participants with their player (one query, joined) and unfiltered games."""
+    return (
+        Prefetch(
+            "participants", queryset=MatchParticipant.objects.select_related("player")
+        ),
         Prefetch("games", queryset=Game.all_objects.all()),
     )
+
 
 # ---------------------------------------------------------------------------
 # Registry
@@ -115,39 +125,122 @@ def register_checker(fn):
     return fn
 
 
+def award_match_achievements(match):
+    """Run the checkers for everyone in a confirmed match. Never raises.
+
+    Call it after the ratings (two checkers read them) and before
+    `notifications.notify_match_confirmed`, which reads the rows back.
+
+    Nothing once the result has been notified: what a match earned is settled
+    then, so editing it later cannot credit it with something else.
+
+    A savepoint per player: a failure loses that player's awards (logged, and
+    `manage.py award_achievements` can fill them in), never the confirmation,
+    the notification or the other player's awards.
+    """
+    if not (match.is_confirmed and match.winner_side) or match.result_notified_at:
+        return
+    for player in match.all_players:
+        try:
+            with transaction.atomic():
+                check_achievements_for_player(player, match)
+        except Exception:
+            logger.exception(
+                "Achievements failed for player %s, match %s", player.pk, match.pk
+            )
+
+
 def check_achievements_for_player(player, match):
     """Run all checkers for a player after a match is confirmed.
-    Returns list of newly awarded PlayerAchievement instances."""
+
+    Returns the newly awarded PlayerAchievement instances, without a pk: the
+    insert skips a row that a concurrent confirmation wrote first."""
     already_earned = set(
         PlayerAchievement.objects.filter(player=player)
         .values_list('achievement__slug', flat=True)
     )
 
-    achievement_cache = {
-        a.slug: a for a in Achievement.objects.all()
-    }
-
     # Built once and handed to every checker, instead of each resolving its
     # own inputs. This is what makes the cost flat in the player's history.
     ctx = PlayerContext(player, match)
 
-    new_awards = []
-    for checker in _CHECKERS:
-        slugs = checker(player, match, ctx)
-        for slug in slugs:
-            if slug in already_earned:
-                continue
-            achievement = achievement_cache.get(slug)
-            if not achievement:
-                logger.warning('Achievement slug %s not found in DB', slug)
-                continue
-            pa = PlayerAchievement.objects.create(
-                player=player, achievement=achievement, match=match,
-            )
-            new_awards.append(pa)
-            already_earned.add(slug)
+    # A dict, not a set: awards keep the checkers' order.
+    earned = dict.fromkeys(
+        slug
+        for checker in _CHECKERS
+        for slug in checker(player, match, ctx)
+        if slug not in already_earned
+    )
+    if not earned:
+        return []
 
+    achievements = {a.slug: a for a in Achievement.objects.filter(slug__in=earned)}
+    for slug in earned.keys() - achievements.keys():
+        logger.warning('Achievement slug %s not found in DB', slug)
+    new_awards = [
+        PlayerAchievement(player=player, achievement=achievements[slug], match=match)
+        for slug in earned
+        if slug in achievements
+    ]
+    PlayerAchievement.objects.bulk_create(new_awards, ignore_conflicts=True)
     return new_awards
+
+
+# ---------------------------------------------------------------------------
+# What one match unlocked
+# ---------------------------------------------------------------------------
+
+_TIER_RANK = {tier: rank for rank, tier in enumerate(Achievement.Tier.values)}
+
+
+def _headline_order(unlock):
+    """Best first. A first win happens once, so it beats any tier."""
+    achievement = unlock.achievement
+    return (
+        achievement.slug != 'first_blood',
+        -_TIER_RANK[achievement.tier],
+        achievement.group,
+    )
+
+
+def match_unlocks(match):
+    """The `PlayerAchievement` rows this match earned, in one query.
+
+    The one reader of `PlayerAchievement.match`: the match page, the result
+    push and Today use it, and result cards should too. Side 1 first, each
+    player's best first, only the highest tier per group. `player` and
+    `achievement` are loaded. [] (and no query) before the match is confirmed.
+    """
+    if not (match.is_confirmed and match.winner_side):
+        return []
+    # Joined to the line-up for the side; a player no longer in it drops out.
+    rows = (
+        PlayerAchievement.objects
+        .filter(match_id=match.pk, player__match_participations__match_id=match.pk)
+        .select_related('player', 'achievement')
+        .order_by('player__match_participations__side', 'player_id')
+    )
+    by_player = {}
+    for row in rows:
+        best = by_player.setdefault(row.player_id, {})
+        held = best.get(row.achievement.group)
+        if held is None or (
+            _TIER_RANK[row.achievement.tier] > _TIER_RANK[held.achievement.tier]
+        ):
+            best[row.achievement.group] = row
+    return [
+        row
+        for best in by_player.values()
+        for row in sorted(best.values(), key=_headline_order)
+    ]
+
+
+def unlock_summary(unlocks):
+    """"Win Streak (Bronze) and 2 more" for one player's unlocks, or ""."""
+    if not unlocks:
+        return ''
+    rest = len(unlocks) - 1
+    return f"{unlocks[0].achievement}" + (f" and {rest} more" if rest else "")
 
 
 # ---------------------------------------------------------------------------
@@ -161,10 +254,7 @@ def _player_confirmed_matches(player):
     return (
         Match.all_objects
         .filter(participants__player=player, is_confirmed=True)
-        .prefetch_related(
-            'participants__player',
-            Prefetch('games', queryset=Game.all_objects.all()),
-        )
+        .prefetch_related(*_match_prefetches())
         .order_by('-date_played')
     )
 

@@ -31,6 +31,20 @@ def player_link(player, css="", label=None):
     return format_html('<span class="{}">{}</span>', css, text)
 
 
+@register.simple_tag
+def player_url(player, anchor=""):
+    """The player's profile URL, or "" if that player is gone.
+
+    For a link `player_link` cannot make (a whole row, a section of the page):
+    `{% player_url player "achievements" as url %}`, then a plain element
+    instead of `<a>` when `url` is empty.
+    """
+    if not getattr(player, "pk", None):
+        return ""
+    url = reverse("pingpong:player_detail", args=[player.pk])
+    return f"{url}#{anchor}" if anchor else url
+
+
 @register.filter
 def hue(player):
     """CSS hue class for a player, safe when the player is gone.

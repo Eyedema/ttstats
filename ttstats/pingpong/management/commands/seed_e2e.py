@@ -14,7 +14,8 @@ from django.utils import timezone
 from pingpong import live_scoring as ls, point_rollups, services
 from pingpong.models import (
     Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
-    LiveScorer, Match, MatchConfirmation, Player, PlayerRating, Season, SeasonStanding, Side,
+    LiveScorer, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating, Season,
+    SeasonStanding, Side,
 )
 
 E2E_USERNAME = "e2e"
@@ -186,6 +187,7 @@ class Command(BaseCommand):
         players = Player.objects.filter(name__in=E2E_PLAYER_NAMES)
         Match.all_objects.filter(participants__player__in=players).distinct().delete()
         PlayerRating.all_objects.filter(player__in=players).delete()
+        PlayerAchievement.objects.filter(player__in=players).delete()
         FeatureFlagOverride.objects.filter(name__in=["seasons", "glicko2"]).delete()
 
     def _seed_shared_live_match(self, club, player):

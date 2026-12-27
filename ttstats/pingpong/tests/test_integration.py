@@ -483,6 +483,50 @@ class TestBetweenGamesIntegration:
 
 
 # ---------------------------------------------------------------------------
+# Achievements: earned, told and shown (KAN-181)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestAchievementUnlockedIntegration:
+    def test_win_confirm_get_told_and_see_it_on_the_match_page(self):
+        ann, bob = _player("Ann Ace", username="ann"), _player("Bob Block", username="bob")
+        ann_phone, bob_phone = _login(ann.user), _login(bob.user)
+        match = MatchFactory(player1=ann, player2=bob, best_of=3)
+        page = reverse("pingpong:match_detail", args=[match.pk])
+
+        with patch("pingpong.push.send_to_user", return_value=1) as send:
+            # 1. Ann enters her first win and confirms it: nothing is promised yet.
+            for number in (1, 2):
+                ann_phone.post(
+                    reverse("pingpong:game_add", kwargs={"match_pk": match.pk}),
+                    {"game_number": number, "team1_score": 11, "team2_score": 5},
+                )
+            ann_phone.post(reverse("pingpong:match_confirm", args=[match.pk]))
+            assert "Unlocked" not in ann_phone.get(page).content.decode()
+
+            # 2. Bob agrees. One result message each; only Ann's mentions it.
+            send.reset_mock()
+            bob_phone.post(reverse("pingpong:match_confirm", args=[match.pk]))
+        told = {c.args[0]: c.kwargs["body"] for c in send.call_args_list}
+        assert send.call_count == 2
+        assert "Unlocked: First Blood" in told[ann.user]
+        assert "Unlocked" not in told[bob.user]
+
+        # 3. Both see it on the match page, linked to Ann's achievements.
+        link = reverse("pingpong:player_detail", args=[ann.pk])
+        for phone in (ann_phone, bob_phone):
+            body = phone.get(page).content.decode()
+            assert "Unlocked" in body and "First Blood" in body
+            assert f'href="{link}#achievements"' in body
+
+        # 4. And Today tells Ann once more, not Bob.
+        today = reverse("pingpong:dashboard")
+        assert "You unlocked First Blood" in ann_phone.get(today).content.decode()
+        assert "You unlocked" not in bob_phone.get(today).content.decode()
+
+
+# ---------------------------------------------------------------------------
 # Rematch: the same two players again, scored either way (KAN-120)
 # ---------------------------------------------------------------------------
 

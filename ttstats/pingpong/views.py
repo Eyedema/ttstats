@@ -47,7 +47,7 @@ from ttstats.middleware import get_current_club
 from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings
 from .forms import GameForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
     ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
-from .achievements import get_achievement_progress
+from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
 from .managers import scope_to_active_club
 from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, format_side_label, NotificationKind, NotificationPreference, PushSubscription
@@ -263,6 +263,7 @@ class MatchDetailView(LoginRequiredMixin, DetailView):
         context.update(self._viewer_context(match, scope))
         context.update(self._rating_deltas(match, scope))
         context.update(self._point_context(match))
+        context['unlocks'] = match_unlocks(match)
         game_rows = self._game_rows(match)
         context['game_rows'] = game_rows
         context['long_games_note'] = self._long_games_note(game_rows)
@@ -894,6 +895,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             "opponent_label": " & ".join(p.name for p in theirs),
             "my_score": mine,
             "their_score": other,
+            # One query, for this one card.
+            "unlocked": unlock_summary(
+                [u for u in match_unlocks(match) if u.player_id == player.pk]
+            ),
         }
 
     # --- Live rivalries -----------------------------------------------------

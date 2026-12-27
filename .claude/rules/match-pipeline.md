@@ -50,6 +50,23 @@ a ceiling and the slope, and the slope is the one that matters.
   recorder, doubles too); with neither it opens match detail. Asking for the
   other one switches an unstarted rematch over instead of making a second.
 
+## Ratings, achievements, notification: in that order (KAN-181)
+
+- **`signals._settle_if_confirmed` is the only caller of the three steps**, and
+  every handler that can find a match confirmed goes through it: winner set
+  (auto-confirm), a later Match save, a new `MatchConfirmation`. The push is
+  claimed once per match, so claiming it before the awards exist would leave
+  them out of the message for good.
+- `award_match_achievements` never raises and does nothing once
+  `result_notified_at` is set. One savepoint per player; the insert ignores
+  conflicts, because two confirmations can award at the same moment.
+- **`services.confirm_as_participant` locks the match row before it inserts.**
+  Without it two simultaneous transactions each see only their own row, and
+  the match stays unconfirmed.
+- **`achievements.match_unlocks(match)` is the one reader of "what did this
+  match earn"** (match page, push, Today; result cards later): one query, `[]`
+  until confirmed, highest tier per group, best first. `unlock_summary` words it.
+
 ## Achievements
 
 - **`achievements.PlayerContext` is built once per player** and passed to every

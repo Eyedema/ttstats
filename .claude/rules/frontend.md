@@ -109,6 +109,8 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 - **Rivalries are ordered by recency, not volume**, and count confirmed matches only.
 - **Leaderboard weekly movement is derived in both cache paths** via
   `_presentation_context()`, so hit, miss and htmx fragment agree.
+- **"Unlocked" on match detail is absent, not empty**, and Today's "You
+  unlocked ..." is only on the "Play again" card (`match_unlocks`, KAN-181).
 - **Match detail resolves the viewer's position once**, in `_viewer_context`
   (and the rating scope its figures are in).
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
@@ -167,7 +169,8 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 ## Templates
 
 - `MatchParticipant.player` is `on_delete=CASCADE`; a raw `{% url %}` on an empty
-  side raises `NoReverseMatch` and 500s the page for everyone. Hence `player_link`.
+  side raises `NoReverseMatch` and 500s the page for everyone. Hence `player_link`,
+  or `{% player_url player "achievements" as url %}` ("" if gone) for a whole row.
 - **Flash auto-dismiss keys on `[data-flash]`, not `[role="alert"]`.** A new
   flash partial must set it.
 - `[x-cloak]` is declared in `app.css` (and inlined in `base.html`). Every

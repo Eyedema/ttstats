@@ -12,10 +12,12 @@ stays a single rule rather than a condition repeated at each call site.
 
 import logging
 
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
 from . import push, ratings
+from .achievements import match_unlocks, unlock_summary
 from .models import Match, NotificationKind, Side
 
 logger = logging.getLogger(__name__)
@@ -52,6 +54,24 @@ def notify_match_confirmation_needed(match, players):
     return reached
 
 
+def _unlocked_texts(match):
+    """{player id: " Unlocked: First Blood and 2 more."} for who earned something.
+
+    Empty if reading them fails: the result matters more. The savepoint keeps
+    a failed query from poisoning the confirmation around it.
+    """
+    try:
+        with transaction.atomic():
+            unlocks = match_unlocks(match)
+    except Exception:
+        logger.exception("Could not read the achievements of match %s", match.pk)
+        return {}
+    by_player = {}
+    for unlock in unlocks:
+        by_player.setdefault(unlock.player_id, []).append(unlock)
+    return {pk: f" Unlocked: {unlock_summary(own)}." for pk, own in by_player.items()}
+
+
 def notify_match_result(match):
     """"Match confirmed -- you're now 1512 (+11)." Returns Player ids reached.
 
@@ -59,7 +79,8 @@ def notify_match_result(match):
     own season and format rather than taking it as arguments, so it can be
     called from anywhere after `apply_match_ratings` has run. A player whose
     projection was skipped (NULL columns) still gets the result, without a
-    rating.
+    rating. Then what this match unlocked for them, nobody else's: last,
+    because a lock screen cuts the end off.
     """
     scope = ratings.display_scope(match)
     rated = ratings.applied_changes(match, scope)
@@ -68,7 +89,9 @@ def notify_match_result(match):
     readings = ratings.applied_glicko_readings(match, scope)
 
     url = reverse('pingpong:match_detail', args=[match.pk])
-    winner_ids = {p.pk for p in match.players_on(match.winner_side)}
+    side1, side2 = match.sides()
+    winner_ids = {p.pk for p in (side1 if match.winner_side == Side.ONE else side2)}
+    unlocked = _unlocked_texts(match)
     reached = set()
     for player, user in _users_for(match.all_players):
         if player.pk not in rated:
@@ -85,7 +108,7 @@ def notify_match_result(match):
             user,
             kind=NotificationKind.MATCH_RESULT,
             title='Match confirmed',
-            body=f"{outcome}{rating_text}",
+            body=f"{outcome}{rating_text}{unlocked.get(player.pk, '')}",
             url=url,
             tag=f'match-result-{match.pk}',
         )
@@ -188,6 +211,9 @@ def notify_match_confirmed(match):
     requests, so the claim is a conditional UPDATE: whichever transaction sets
     `result_notified_at` from NULL first wins, and the loser sees 0 rows
     updated and does nothing.
+
+    The claim is once and for all, so the ratings and achievements the message
+    names must exist first: call it through `signals._settle_if_confirmed`.
 
     Uses all_objects because MatchManager filters by the logged-in user, and
     the player confirming is not necessarily one of the participants (staff
