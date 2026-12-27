@@ -1,0 +1,17 @@
+{% comment %}
+An empty state: a headline, one line, at most one action. Never an
+illustration. Say what is true and what to do next, in the voice of Today's
+"All square".
+
+Context: `title`. Optional: `text`, `action_url` and `action_label`.
+{% endcomment %}
+<div class="surface p-4">
+  <div class="mb-3 flex gap-1" aria-hidden="true">
+    <span class="h-1 w-5 bg-court-line"></span>
+    <span class="h-1 w-5 bg-court-line"></span>
+    <span class="h-1 w-5 bg-court-line"></span>
+  </div>
+  <p class="text-heading">{{ title }}</p>
+  {% if text %}<p class="mt-1 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">{{ text }}</p>{% endif %}
+  {% if action_url %}<a href="{{ action_url }}" class="btn-paddle mt-3 w-full">{{ action_label }}</a>{% endif %}
+</div>

@@ -218,8 +218,7 @@ no winner yet) is stated in words instead.
   {% endcomment %}
   {% if has_point_data %}
   <section class="pt-6">
-    <h2 class="label-cap mb-2 block">Momentum</h2>
-    <span class="rule mb-3"></span>
+    {% include 'pingpong/_section.html' with title="Momentum" %}
     <p class="mb-4 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">
       Scored live, point by point &middot; {{ point_total }} points
     </p>
@@ -267,8 +266,7 @@ no winner yet) is stated in words instead.
 
   {% if match.notes %}
   <section class="pt-6">
-    <h2 class="label-cap mb-2 block">Notes</h2>
-    <span class="rule mb-3"></span>
+    {% include 'pingpong/_section.html' with title="Notes" %}
     <p class="text-body text-muted-foreground">{{ match.notes }}</p>
   </section>
   {% endif %}

@@ -43,6 +43,31 @@ How to verify any of this in a real browser: the `frontend-verification` skill.
 - **Movement is an arrow PLUS a signed number**; zero is an em dash. Colour is
   never the only signal.
 
+## Shared page components (KAN-173)
+
+Build pages from these before writing markup; add a missing part here, not a
+one-off. All are includes in `templates/pingpong/`; `test_page_components.py`
+covers their edge cases. An include sees the page's context: add `only` if the
+page has its own `size`, `level`, `note` or `text`.
+
+| Part | Inputs (optional in brackets) | Use for |
+| --- | --- | --- |
+| `_player_tile.html` | `player`, [`size="lg"`] | The hue square with an initial: list row, or page header with `lg`. Decoration, so print the name beside it (`player_link`). `None` gives "?". |
+| `_section.html` | `title`, [`level`=2, `link_url`, `link_label`] | Every section heading. The content follows as a sibling. |
+| `_match_row.html` | `match`, [`pov`, `date_format`="D d"] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
+| `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
+| `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
+| `_achievement_badge.html` | `achievement`, [`earned`, `progress`] | Icon, name, tier, earned or "6 of 10". |
+
+- **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
+  participants; then a row costs no query. `pov` is deliberately not called
+  `player`: the player page has a `player` in its context.
+- **A tier is a word, one to three bars, and a box that gets heavier** (thin
+  outline, thick outline, solid). Never a metal colour: gold is amber.
+- `{% url '...' as x %}` first, then pass `x` as `link_url` / `action_url`.
+- Small text gets its 44px target from padding plus an equal negative margin
+  (`-my-3.5 py-3.5`), so the layout doesn't move. `page-components*.spec.js`.
+
 ## Icons are inlined symbols, not `<img>`
 
 `{% icon "name" %}` emits `<use href="#i-name">` against the sprite in
