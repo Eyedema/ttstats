@@ -136,7 +136,7 @@ function themeReadabilityCases(scheme) {
     });
 
     test('closed, it matches the fields next to it', async ({ page }) => {
-      const field = page.locator('#id_location');
+      const field = page.locator('#id_best_of'); // the location is folded away (KAN-178)
       for (const property of ['background-color', 'color', 'border-top-color', 'border-top-width', 'font-size']) {
         const value = await field.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), property);
         await expect(control).toHaveCSS(property, value);

@@ -606,26 +606,18 @@ class TestMatchFormRepopulatesOnError:
         field = re.search(r'<input[^>]*name="date_played"[^>]*>', body)
         assert field and 'value="2026-02-02T14:30"' in field.group(0)
 
-    def test_locked_player1_keeps_the_shared_control_styling(self):
-        """The non-staff path adds `bg-muted cursor-not-allowed` to player1.
-
-        Doing that with attrs.update({"class": ...}) replaces the attribute
-        outright and drops `field-input`, leaving the locked control
-        unstyled. It only became visible once the widget -- rather than a
-        hand-written <select> -- started rendering.
+    def test_locking_a_control_keeps_its_shared_styling(self):
+        """`widget.attrs.update({"class": ...})` replaces the attribute and
+        drops `field-input`; append_widget_class must not. (The new-match form
+        no longer shows a locked player1 -- KAN-178; the schedule form does.)
         """
-        u = UserFactory()
-        p = PlayerFactory(user=u)
-        u.profile.email_verified = True
-        u.profile.save()
-        PlayerFactory(with_user=True)
+        from pingpong.forms import ScheduledMatchForm
+        from pingpong.views import append_widget_class
 
-        body = _login_client(u).get(reverse("pingpong:match_add")).content.decode()
-        tag = re.search(r'<select[^>]*name="player1"[^>]*>', body).group(0)
-
-        assert "field-input" in tag
-        assert "bg-muted" in tag
-        assert "disabled" in tag
+        field = ScheduledMatchForm().fields["player1"]
+        append_widget_class(field, "bg-muted cursor-not-allowed")
+        classes = field.widget.attrs["class"].split()
+        assert {"field-input", "bg-muted", "cursor-not-allowed"} <= set(classes)
 
     def test_every_error_is_shown_not_just_the_first(self):
         """_field.html loops over field.errors; templates used to print
