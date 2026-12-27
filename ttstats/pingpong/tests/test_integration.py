@@ -488,6 +488,7 @@ class TestBetweenGamesIntegration:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
 class TestAchievementUnlockedIntegration:
     def test_win_confirm_get_told_and_see_it_on_the_match_page(self):
         ann, bob = _player("Ann Ace", username="ann"), _player("Bob Block", username="bob")

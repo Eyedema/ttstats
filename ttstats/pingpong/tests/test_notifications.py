@@ -209,6 +209,7 @@ class TestNotifyMatchResult:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
 class TestUnlockedInTheResult:
     """KAN-181: the result push also names what this match earned you."""
 

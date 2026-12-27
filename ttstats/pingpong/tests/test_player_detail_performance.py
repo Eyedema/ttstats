@@ -4,6 +4,8 @@ Sentry PINGPONG-4: the doubles rows read `match.side1_players` and friends,
 each a fresh queryset, in both the desktop and the mobile layout; the rivalry
 achievement asked for each singles opponent one by one.
 """
+import re
+
 import pytest
 from django.core.cache import cache
 from django.db import connection
@@ -67,11 +69,9 @@ class TestPlayerDetailQueries:
         _finished(*sides, is_double=True)
         response, _ = _get(client, ada)
 
-        match = response.context["matches"][0]
-        assert match.opponent_players == [cy, di]
-        assert match.partner_players == [bob]
+        # One layout since KAN-174, so one row; the row is one link, to the match.
         html = response.content.decode()
-        # Once in the desktop table, once in the mobile card.
-        assert html.count(f"vs {match.opponent_label}") == 2
-        for other in (bob, cy, di):
-            assert html.count(f'href="{reverse("pingpong:player_detail", args=[other.pk])}"') >= 2
+        rows = re.findall(r"<a [^>]*data-match-row>(.*?)</a>", html, re.S)
+        assert len(rows) == 1
+        text = " ".join(re.sub(r"<[^>]+>", " ", rows[0]).split())
+        assert "vs Cy and Di with Bob" in text

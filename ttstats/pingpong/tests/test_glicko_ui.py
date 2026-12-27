@@ -361,8 +361,9 @@ class TestComponents:
         assert 'id="rating-chart-upper"' in body
         assert 'id="eloChart"' not in body
 
-    def test_achievement_copy_names_no_system(self):
-        body = _get(_world(), "player_detail").content.decode()
+    def test_achievement_copy_names_no_system(self, seeded_achievements):
+        # A new player: what it takes is printed for unearned ones only.
+        body = _get(_world(), "player_detail_newbie").content.decode()
 
         assert "points above you" in body
         assert "Elo above you" not in body

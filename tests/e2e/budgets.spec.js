@@ -42,7 +42,7 @@ const BUDGETS = {
   leaderboard:     { js: 45.5, css: 8.75, total: 111, requests: 13 }, // 38.7 / 8.0 / 102.6 / 11
   'match list':    { js: 45.5, css: 8.75, total: 112, requests: 13 }, // 38.7 / 8.0 / 103.4 / 11
   'match detail':  { js: 108, css: 8.75, total: 175, requests: 14 }, // 98.8 / 8.0 / 163.5 / 12
-  'player detail': { js: 108, css: 8.75, total: 179, requests: 14 }, // 38.7 / 8.0 / 101.0 / 11er detail
+  'player detail': { js: 108, css: 8.75, total: 175, requests: 14 }, // 105.3 / 8.6 / 172.5 / 14 (KAN-174: less HTML)
   'head-to-head':  { js: 108, css: 8.75, total: 178, requests: 14 }, // 98.8 / 8.0 / 165.9 / 12
 };
 

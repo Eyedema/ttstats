@@ -19,19 +19,18 @@ test('the dark media query actually reached the page', async ({ page }) => {
   ).toBe(true);
 });
 
-test('the big rate reads light against the dark card', async ({ page }) => {
+test('the big rate reads light against the dark court', async ({ page }) => {
   await openPlayerByName(page, 'E2E Momentum');
   const heading = page.getByRole('heading', { name: /Serving & receiving/i });
   await expect(heading).toBeVisible();
 
-  const panel = heading.locator('xpath=ancestor::div[contains(@class,"bg-card")][1]');
-  const { fg, bg } = await panel.evaluate((el) => {
-    const rate = el.querySelector('.text-display');
-    return {
-      fg: getComputedStyle(rate).color,
-      bg: getComputedStyle(el).backgroundColor,
-    };
-  });
+  // No card since KAN-174: the figures sit straight on the page.
+  const rate = page.locator('section', { has: heading }).getByText(/^\d+%$/).first();
+  await expect(rate).toBeVisible();
+  const { fg, bg } = await rate.evaluate((el) => ({
+    fg: getComputedStyle(el).color,
+    bg: getComputedStyle(document.body).backgroundColor,
+  }));
 
   expect(Math.abs(luminance(rgb(fg)) - luminance(rgb(bg)))).toBeGreaterThan(0.3);
 });
