@@ -14,7 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
@@ -28,6 +28,7 @@ from django.urls import reverse_lazy
 from datetime import timedelta
 
 from django.utils import timezone
+from django.utils.dateformat import format as format_date
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.generic import (
@@ -1202,7 +1203,68 @@ class LastMatchDefaultsMixin:
         return initial
 
 
-class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
+class MatchFormLayoutMixin:
+    """What match_form.html folds away, and when it must not (KAN-178)."""
+
+    FOLDED_FIELDS = ("date_played", "match_type", "location", "notes")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        form = context["form"]
+        if "date_played" not in form.fields:  # a finished match folds nothing
+            return context
+
+        try:
+            played = form.fields["date_played"].to_python(form["date_played"].value())
+        except ValidationError:
+            played = None
+        context["details_summary"] = self._details_summary(form, played)
+        # A required field left empty, or an error, must not be out of sight.
+        context["details_open"] = played is None or any(
+            name in form.errors for name in self.FOLDED_FIELDS
+        )
+        # match_form.html's script compares the date field with this, so the
+        # server's "today" is the only one.
+        context["today"] = timezone.localdate()
+        # Without JavaScript nothing else reveals players 3 and 4: show them
+        # whenever the form is about them, wrongly filled in or not.
+        if "is_double" in form.fields:
+            context["show_doubles"] = str(form["is_double"].value()) == "True" or any(
+                form[name].value() for name in ("player3", "player4")
+            )
+        return context
+
+    @staticmethod
+    def _details_summary(form, played):
+        """"Casual · today 18:30 · The Garage"; the script writes the same."""
+        if played is None:
+            when = "no date yet"
+        else:
+            played, today = timezone.localtime(played), timezone.localdate()
+            if played.date() == today:
+                when = format_date(played, r"\t\o\d\a\y H:i")
+            else:
+                year = "" if played.year == today.year else " Y"
+                when = format_date(played, f"D j M{year} H:i")
+        chosen = {
+            name: next(
+                (
+                    str(label)
+                    for value, label in form.fields[name].choices
+                    if value and str(value) == str(form[name].value())
+                ),
+                "",
+            )
+            for name in ("match_type", "location")
+        }
+        notes = "with notes" if form["notes"].value() else ""
+        parts = (chosen["match_type"], when, chosen["location"], notes)
+        return " · ".join(part for part in parts if part)
+
+
+class MatchCreateView(
+    MatchFormLayoutMixin, LastMatchDefaultsMixin, LoginRequiredMixin, CreateView
+):
     """View to create a new match"""
 
     model = Match
@@ -1223,15 +1285,30 @@ class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
         """The "Start match" button: straight on to the between-games recorder."""
         return bool(self.request.POST.get("start_games"))
 
+    @property
+    def main_action(self):
+        """The way of scoring already chosen on Play: the form's main button."""
+        if self.request.GET.get("mode") == "games":
+            return "games"
+        return "live" if self.request.GET.get("live") == "1" else "create"
+
     def get_initial(self):
         """The last match's settings, then the query string over them: match
         length and location, for the lobby's "Pick opponent instead"
-        (KAN-151). Anything unparseable is ignored. ``live=1`` is on its way
-        to live scoring, which has no doubles."""
+        (KAN-151), and ``player2``, the opponent, for a player page's "Play
+        <name>". Anything unparseable is ignored. ``live=1`` is on its way to
+        live scoring, which has no doubles; nor has a link naming an opponent,
+        because in doubles player 2 is the partner."""
         initial = super().get_initial()
+        opponent = self.request.GET.get("player2", "")
+        live = self.request.GET.get("live") == "1"
         initial.update(
-            self.last_match_initial(allow_doubles=self.request.GET.get("live") != "1")
+            self.last_match_initial(
+                allow_doubles=not live and not opponent.isdecimal()
+            )
         )
+        if opponent.isdecimal():
+            initial["player2"] = int(opponent)
         try:
             best_of = int(self.request.GET.get("best_of", ""))
         except ValueError:
@@ -1241,17 +1318,16 @@ class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
         location = self.request.GET.get("location")
         if location == "":
             initial["location"] = None
-        elif location and location.isdigit():
+        elif location and location.isdecimal():
             initial["location"] = int(location)
         # The match is starting now: nobody should type a date courtside.
-        if self.request.GET.get("mode") == "games":
+        if self.main_action != "create":
             initial["date_played"] = timezone.localtime()
         return initial
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        # Play's "Record a match": "Start match" is the main button.
-        context["games_mode"] = self.request.GET.get("mode") == "games"
+        context["main_action"] = self.main_action
 
         # Add user permission info for template
         context["is_staff"] = self.request.user.is_staff
@@ -1272,15 +1348,10 @@ class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
             try:
                 user_player = user.player
 
-                # Pre-select and lock user as player1
+                # Lock user as player1. The template shows a name, not a
+                # field; `disabled` is what makes Django ignore a posted one.
                 form.fields["player1"].initial = user_player
                 form.fields["player1"].disabled = True
-                append_widget_class(
-                    form.fields["player1"], "bg-muted cursor-not-allowed"
-                )
-                form.fields[
-                    "player1"
-                ].help_text = "You are automatically set as Player 1"
 
                 # Limit player2 choices to exclude the user
                 form.fields["player2"].queryset = Player.objects.exclude(
@@ -1431,7 +1502,7 @@ def match_rematch(request, pk):
     return redirect("pingpong:match_detail", pk=match.pk)
 
 
-class MatchUpdateView(LoginRequiredMixin, UpdateView):
+class MatchUpdateView(MatchFormLayoutMixin, LoginRequiredMixin, UpdateView):
     """View to update an existing match"""
 
     model = Match
@@ -1448,6 +1519,17 @@ class MatchUpdateView(LoginRequiredMixin, UpdateView):
         if self.object.winner_side:
             return MatchEditForm
         return MatchForm
+
+    def get_form(self, form_class=None):
+        """Who plays is settled when the match is made; the page names them.
+
+        This view never saved the players it asked for, so the four pickers
+        opened empty, had to be filled in again, and changed nothing.
+        """
+        form = super().get_form(form_class)
+        for name in ("is_double", "player1", "player2", "player3", "player4"):
+            form.fields.pop(name, None)
+        return form
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -2859,7 +2941,13 @@ class MatchValidateView(LoginRequiredMixin, View):
     """
 
     def post(self, request, *args, **kwargs):
-        form = MatchForm(request.POST)
+        data = request.POST.copy()
+        # A regular member is player 1 and the form doesn't send it: without
+        # it every doubles match looks one player short.
+        player = getattr(request.user, "player", None)
+        if player is not None and not request.user.is_staff:
+            data["player1"] = player.pk
+        form = MatchForm(data)
         form.is_valid()
 
         # Drop only Django's own "this field is required" errors: the user is

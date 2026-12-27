@@ -153,13 +153,29 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   {"class": ...})` drops `field-input`.
 - Choice lists live in forms.py (`BEST_OF_CHOICES`).
 - **The new-match and schedule forms open on the last match's settings**
-  (`LastMatchDefaultsMixin`, KAN-129); the query string wins. `?live=1` never
-  opens on doubles. Players 3 and 4 are disabled while hidden: a singles match
+  (`LastMatchDefaultsMixin`, KAN-129); the query string wins (`best_of`,
+  `location`, `player2` = the opponent). `?live=1` and `?player2=` never open
+  on doubles. Players 3 and 4 are disabled while hidden: a singles match
   that sends them is refused. `match-defaults.spec.js`.
 - **Each way to save the new-match form is a `_match_action.html`** (button plus
   a line saying what it does), in a grid: in one row they overflowed the card
-  to the left, which no `scrollWidth` check sees. The first one is what Enter
-  presses; live ones are `singles_only`. `match-form-actions*.spec.js`.
+  to the left, which no `scrollWidth` check sees. The way chosen on Play
+  (`main_action`: `?mode=games`, `?live=1`, else "Create match") comes first,
+  is the red one and is what Enter presses; live ones are `singles_only`, and
+  disabled while hidden. `match-form-actions*.spec.js`.
+- **`match_form.html` folds date, type, location and notes into `<details>`**
+  behind one summary line (KAN-178, `MatchFormLayoutMixin`). A browser cannot
+  focus a field in closed `<details>`, so it blocks the save in silence. Three
+  things prevent that; copy all three when folding a required field:
+  the server renders it open on an error inside or a missing date; the form is
+  `novalidate` as rendered, so without JavaScript the server answers; the
+  script turns validation back on and opens the section on the submit button's
+  click (not on `invalid`, which htmx also fires on every change).
+  The script and `_details_summary` write the same line: change both.
+- **Player 1 is text for a regular member.** The field stays in the form,
+  `disabled`, which is what makes Django ignore a posted one. Editing never
+  changes who played: `MatchUpdateView` drops the player fields and `is_double`.
+  `test_match_form.py`, `match-form*.spec.js`.
 - **Live validation is `MatchValidateView`**, which binds the real form and
   renders `_form_errors.html`. Never re-implement rules in JS.
 - Filter "still unfilled" errors on the `required` **error code**, not message text.

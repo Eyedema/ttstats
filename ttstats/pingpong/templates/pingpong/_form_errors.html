@@ -1,3 +1,4 @@
+{% load icon_tags %}
 {% comment %}
 Live validation feedback for the match form.
 
@@ -11,9 +12,10 @@ while they are still filling the form in is noise, so the view drops those.
 {% endcomment %}
 <div id="form-errors" class="space-y-2">
     {% for error in errors %}
-    <div class="rounded-lg border border-destructive bg-destructive/10 p-3 flex items-center gap-2"
+    <div class="flex items-center gap-2 border border-destructive bg-destructive/10 p-3"
          role="alert">
-        <span class="text-sm font-medium text-destructive">{{ error }}</span>
+        {% icon "circle-alert" size="sm" css="flex-none text-destructive" %}
+        <span class="text-sm font-medium">{{ error }}</span>
     </div>
     {% endfor %}
 </div>
