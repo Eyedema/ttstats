@@ -127,6 +127,14 @@ class TestCreateRematch:
         assert create_rematch(source, by=p1, live=live) == first
         assert rematches_of(source).count() == 1
 
+    def test_switching_to_the_recorder_leaves_an_ordinary_match(self, source, p1, p2):
+        create_rematch(source, by=p1, live=True)
+        new = create_rematch(source, by=p1, live=False)
+        new.refresh_from_db()
+        assert (new.is_live, new.live_state, new.scorekeeper) == (False, None, None)
+        assert not new.live_scorers.exists()
+        assert new.sides() == ([p1], [p2])
+
     def test_after_two_minutes_it_is_a_new_match(self, source, p1):
         first = create_rematch(source, by=p1, live=True)
         age(first, minutes=2, seconds=5)
@@ -225,12 +233,38 @@ class TestMatchRematchView:
         assert response.url == reverse("pingpong:match_games", args=[new.pk])
         assert client.get(response.url).status_code == 200
 
-    def test_games_after_a_live_tap_opens_the_scoreboard(self, source, p1, auth_client):
-        """The recorder refuses live matches, and the double tap reuses this one."""
+    def test_the_other_button_switches_an_unstarted_rematch(
+        self, source, p1, auth_client
+    ):
+        """The buttons sit side by side: a wrong tap, then the right one."""
+        client = auth_client(p1.user)
+        for data, page in (
+            ({"live": "1"}, "live_scoreboard"),
+            ({"games": "1"}, "match_games"),
+            ({"live": "1"}, "live_scoreboard"),
+        ):
+            response = client.post(
+                reverse("pingpong:match_rematch", args=[source.pk]), data
+            )
+            new = rematches_of(source).get()
+            assert response.url == reverse(f"pingpong:{page}", args=[new.pk])
+            assert client.get(response.url).status_code == 200
+
+    def test_a_started_live_rematch_is_reopened_not_switched(
+        self, source, p1, auth_client
+    ):
         client = auth_client(p1.user)
         live = post(client, source, "1")
+        new = rematches_of(source).get()
+        client.post(
+            reverse("pingpong:live_start", args=[new.pk]),
+            {"initial_server": "team1"},
+            content_type="application/json",
+        )
+        new.refresh_from_db()
+        assert new.live_state["started"]
         assert post(client, source, games="1").url == live.url
-        assert rematches_of(source).count() == 1
+        assert rematches_of(source).get().is_live
 
     def test_double_post_makes_one_match(self, source, p1, auth_client):
         client = auth_client(p1.user)
@@ -291,6 +325,94 @@ class TestMatchRematchView:
         p2.delete()
         assert post(auth_client(p1.user), source).status_code == 404
         assert not rematches_of(source).exists()
+
+
+BUTTON = 'data-testid="rematch"'
+
+
+@pytest.mark.django_db
+class TestRematchOnTheMatchPage:
+    def _page(self, client, match):
+        response = client.get(reverse("pingpong:match_detail", args=[match.pk]))
+        assert response.status_code == 200
+        return response.content.decode()
+
+    def test_singles_offers_the_recorder_and_live(self, source, p1, auth_client):
+        body = self._page(auth_client(p1.user), source)
+        assert BUTTON in body
+        assert f'action="{reverse("pingpong:match_rematch", args=[source.pk])}"' in body
+        assert 'name="games"' in body and 'name="live"' in body
+
+    def test_doubles_offers_no_live_scoring(self, auth_client):
+        a, b, c, d = PlayerFactory.create_batch(4, with_user=True)
+        source = finished_match([a, b], [c, d], is_double=True)
+        body = self._page(auth_client(d.user), source)
+        assert BUTTON in body
+        assert 'name="live"' not in body
+
+    def test_offered_before_the_result_is_confirmed(self, p1, p2, auth_client):
+        """The next game does not wait for the other phone to agree."""
+        for player in (p1, p2):
+            player.user.profile.email_verified = True
+            player.user.profile.save()
+        match = MatchFactory(player1=p1, player2=p2, best_of=1)
+        GameFactory(match=match, game_number=1)
+        match.refresh_from_db()
+        assert match.winner_side and not match.is_confirmed
+        assert BUTTON in self._page(auth_client(p2.user), match)
+
+    def test_not_offered_while_the_match_is_going(self, p1, p2, auth_client):
+        match = MatchFactory(player1=p1, player2=p2)
+        assert BUTTON not in self._page(auth_client(p1.user), match)
+
+    def test_not_offered_for_a_championship_match(self, p1, p2, auth_client):
+        championship = ChampionshipFactory(with_entries=[[p1], [p2]])
+        match = finished_match([p1], [p2], championship=championship)
+        assert BUTTON not in self._page(auth_client(p1.user), match)
+
+    def test_not_offered_to_staff_who_did_not_play(self, source, auth_client):
+        staff = PlayerFactory(user=UserFactory(is_staff=True))
+        assert BUTTON not in self._page(auth_client(staff.user), source)
+
+
+@pytest.mark.django_db
+class TestPlayAgainOnToday:
+    def _today(self, client):
+        response = client.get(reverse("pingpong:dashboard"))
+        assert response.status_code == 200
+        return response
+
+    def test_offers_the_newest_finished_match(self, source, p1, auth_client):
+        cy = PlayerFactory(with_user=True, name="Cy")
+        newest = finished_match([cy], [p1])
+        response = self._today(auth_client(p1.user))
+
+        card = response.context["play_again"]
+        assert card["match"] == newest
+        assert (card["opponent_label"], card["my_score"], card["their_score"]) == (
+            "Cy", 0, 2,
+        )
+        body = response.content.decode()
+        assert body.count(BUTTON) == 1
+        assert "Play again vs Cy" in body
+
+    def test_skips_unfinished_and_championship_matches(
+        self, source, p1, p2, auth_client
+    ):
+        championship = ChampionshipFactory(with_entries=[[p1], [p2]])
+        finished_match([p1], [p2], championship=championship)
+        MatchFactory(player1=p1, player2=p2)
+        response = self._today(auth_client(p1.user))
+        assert response.context["play_again"]["match"] == source
+
+    def test_absent_without_a_match_to_repeat(self, p1, auth_client):
+        response = self._today(auth_client(p1.user))
+        assert response.context["play_again"] is None
+        assert BUTTON not in response.content.decode()
+
+    def test_staff_get_their_own_match_not_somebody_elses(self, source, auth_client):
+        staff = PlayerFactory(user=UserFactory(is_staff=True))
+        assert self._today(auth_client(staff.user)).context["play_again"] is None
 
 
 @pytest.mark.django_db

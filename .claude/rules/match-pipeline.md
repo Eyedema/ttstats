@@ -41,12 +41,14 @@ a ceiling and the slope, and the slope is the one that matters.
 
 - **`services.create_rematch` is the only way to replay a match**, and
   `Match.is_rematchable` the only statement of which matches allow it (winner,
-  no championship, both sides complete). Buttons must ask it, not re-derive it.
+  no championship, both sides complete). The buttons (`_rematch_button.html`)
+  ask `Match.can_rematch(player)`; never re-derive it.
 - It is idempotent for two minutes, under a row lock on the source. **Query
   rematches with `Match.all_objects.filter(rematch_of=...)`**: the `rematches`
   accessor uses the default manager and hides live ones.
 - The endpoint takes `live=1` (scoreboard, singles) or `games=1` (between-games
-  recorder, doubles too); with neither it opens match detail.
+  recorder, doubles too); with neither it opens match detail. Asking for the
+  other one switches an unstarted rematch over instead of making a second.
 
 ## Achievements
 

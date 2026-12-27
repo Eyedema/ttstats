@@ -605,6 +605,10 @@ class Match(ClubStampedMixin, SideLabelMixin, models.Model):
         per_side = 2 if self.is_double else 1
         return all(len(side) == per_side for side in self.sides())
 
+    def can_rematch(self, player):
+        """Whether to offer ``player`` the rematch buttons."""
+        return self.is_rematchable and player in self.all_players
+
     def players_on(self, side):
         """Players on one side of the match, read from MatchParticipant.
 

@@ -1,0 +1,16 @@
+{% load icon_tags %}
+{% comment %}
+Play `match` again (KAN-128). One plain form, so it works without JavaScript;
+the button pressed says where to score. The caller has asked
+`match.can_rematch`. A double tap is one match: services.create_rematch.
+{% endcomment %}
+<form method="post" action="{% url 'pingpong:match_rematch' match.pk %}" class="flex gap-2" data-testid="rematch">
+  {% csrf_token %}
+  <button type="submit" name="games" value="1" class="btn-paddle min-h-[52px] flex-1 text-[16px]">
+    {% icon "rotate-ccw" size="sm" %}
+    Rematch
+  </button>
+  {% if not match.is_double %}
+  <button type="submit" name="live" value="1" class="btn-ghost min-h-[52px] text-[14px]">Score live</button>
+  {% endif %}
+</form>

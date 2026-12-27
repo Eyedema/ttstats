@@ -150,7 +150,12 @@ def create_rematch(source, *, by, live):
     Tapping twice returns the first rematch while it has no games. Another
     player's *live* rematch is not reused, because only its scorer can open
     the scoreboard; a non-live one is, because either player can record it.
+
+    Asking for the other way of scoring switches that rematch over, unless its
+    live scoring has started: the buttons sit side by side, and a wrong tap
+    must not send the right one back to the wrong screen.
     """
+    live = live and not source.is_double
     with transaction.atomic():
         # Serializes concurrent taps: the second one waits here, then finds
         # the first one's match. all_objects throughout, keyed on a match the
@@ -167,7 +172,7 @@ def create_rematch(source, *, by, live):
             .first()
         )
         if recent is not None:
-            return recent
+            return _switch_scoring(recent, by=by, live=live)
 
         match = Match(
             rematch_of=source,
@@ -179,7 +184,7 @@ def create_rematch(source, *, by, live):
         # sides(), not side1_players: that one goes through the club-scoped
         # Player manager and would silently drop a player who changed club.
         side1, side2 = source.sides()
-        if live and not source.is_double:
+        if live:
             return create_live_match(
                 match, scorekeeper=by, side1_players=side1, side2_players=side2
             )
@@ -187,6 +192,25 @@ def create_rematch(source, *, by, live):
         set_match_sides(match, side1, side2)
         match.save()  # recompute now that the sides exist
         return match
+
+
+def _switch_scoring(match, *, by, live):
+    """Make a rematch without games live or not live, as last asked for."""
+    # The scoreboard writes under this lock too, so "not started" stays true.
+    match = Match.all_objects.select_for_update().get(pk=match.pk)
+    if match.is_live == live or (match.live_state or {}).get("started"):
+        return match
+    side1, side2 = match.sides()
+    if live:
+        return create_live_match(
+            match, scorekeeper=by, side1_players=side1, side2_players=side2
+        )
+    match.live_scorers.all().delete()
+    match.is_live = False
+    match.live_state = None
+    match.scorekeeper = None
+    match.save()
+    return match
 
 
 def open_lobby(host, *, best_of, location=None, open_to_club=True):
