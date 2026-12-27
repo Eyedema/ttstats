@@ -424,7 +424,6 @@ test.describe('whose copies (the data-leak boundary)', () => {
     const resp = await page.request.post(net.origin + '/pingpong/matches/add/', {
       form: {
         csrfmiddlewaretoken: token,
-        player1: option('player1', 'E2E Reader'),
         player2: option('player2', 'E2E Reader B'),
         player3: '', player4: '', is_double: 'False',
         date_played: '2024-01-06T12:00', location: '', match_type: 'casual',

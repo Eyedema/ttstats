@@ -746,10 +746,11 @@ class TestWaysIn:
         assert 'name="start_games"' not in edit
 
     @pytest.mark.parametrize(
-        "query, first, primary",
-        [("?mode=games", "games", "games"), ("", "create", "live")],
+        # The way chosen on Play is both the first and the red one (KAN-178).
+        "query, first",
+        [("?mode=games", "games"), ("?live=1", "live"), ("", "create")],
     )
-    def test_every_way_to_save_is_explained(self, client, query, first, primary):
+    def test_every_way_to_save_is_explained(self, client, query, first):
         """Layout and visibility: tests/e2e/match-form-actions*.spec.js."""
         body = client.get(reverse("pingpong:match_add") + query).content.decode()
         keys = re.findall(r'aria-describedby="action-help-(\w+)"', body)
@@ -767,10 +768,10 @@ class TestWaysIn:
         red = [
             key
             for key in keys
-            if "bg-primary"
+            if "btn-paddle"
             in body.split(f'aria-describedby="action-help-{key}"')[1].split(">")[0]
         ]
-        assert red == [primary]
+        assert red == [first]
         # Icon names reach {% icon %} through a variable, so TestIconSprite
         # cannot see them; a missing symbol renders an empty box.
         for icon in re.findall(r'<use href="#(i-[\w-]+)"', body):
