@@ -197,6 +197,56 @@ class TestPlayerDetailView:
         assert resp.context["current_streak"] == 2
         assert resp.context["streak_type"] == "win"
 
+    @pytest.mark.parametrize("doubles", [False, True], ids=["singles", "doubles"])
+    @pytest.mark.parametrize(
+        "newest_first, current, kind, longest_win, longest_loss",
+        [
+            ("LWWW", 1, "loss", 3, 1),
+            ("WWL", 2, "win", 2, 1),
+            ("WLLW", 1, "win", 1, 2),
+            ("WWW", 3, "win", 3, 0),
+            ("LL", 2, "loss", 0, 2),
+            ("W", 1, "win", 1, 0),
+            ("L", 1, "loss", 0, 1),
+            ("", 0, None, 0, 0),
+        ],
+    )
+    def test_streaks_read_from_the_newest_match(
+        self, doubles, newest_first, current, kind, longest_win, longest_loss
+    ):
+        u, p = _verified_user_with_player()
+        partner, rival, other = (PlayerFactory(with_user=True) for _ in range(3))
+        now = timezone.now()
+        for days_ago, result in enumerate(newest_first):
+            # Alternate sides: the result must follow the player, not side 1.
+            mine, theirs = ([p, partner], [rival, other]) if doubles else ([p], [rival])
+            on_side_one = days_ago % 2 == 0
+            m = MatchFactory(
+                team1_players=mine if on_side_one else theirs,
+                team2_players=theirs if on_side_one else mine,
+                is_double=doubles,
+                date_played=now - timedelta(days=days_ago),
+            )
+            side_one_wins = (result == "W") == on_side_one
+            for n in (1, 2, 3):
+                GameFactory(
+                    match=m, game_number=n,
+                    team1_score=11 if side_one_wins else 5,
+                    team2_score=5 if side_one_wins else 11,
+                )
+            confirm_match(m)
+
+        ctx = _login_client(u).get(
+            reverse("pingpong:player_detail", args=[p.pk])
+        ).context
+
+        assert ctx["total_matches"] == len(newest_first)
+        assert ctx["wins"] == newest_first.count("W")
+        assert ctx["current_streak"] == current
+        assert (ctx["streak_type"] or None) == kind
+        assert ctx["longest_win_streak"] == longest_win
+        assert ctx["longest_loss_streak"] == longest_loss
+
     def test_rating_chart_data_in_context(self):
         """Player detail includes the rating chart when history exists."""
         u, p = _verified_user_with_player()
