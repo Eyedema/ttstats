@@ -1,0 +1,178 @@
+{% extends "pingpong/base.html" %}
+{% load icon_tags static %}
+
+{% block title %}{{ sides.0.label }} vs {{ sides.1.label }} - TTStats{% endblock %}
+
+{% comment %}
+The between-games recorder: two friends playing, one phone, two taps per game
+(who won, then how many points the other side got). Never points: that is the
+scoreboard's job.
+
+THIS HTML STATES NO SCORE. The service worker may reopen a stored copy of it
+with no signal, and that is only safe because match_games_page.js rebuilds the
+tally and the games from the phone's own record. Never render a game or a
+tally here as text; the bootstrap JSON is the only place the server's games go.
+
+Fail closed: everything is inside [data-mg-app], which starts `hidden` and
+only the script reveals. The inline [hidden] rule beats Tailwind's display
+utilities with no stylesheet at all. No page transition, as on the scoreboard.
+
+The question and the pad sit in reserved space at the bottom, near the thumb,
+so the winner buttons stay where they are when the pad appears and when the
+list grows. State the script toggles is in attributes: Tailwind never scans JS.
+
+Read .claude/rules/between-games.md before changing it.
+{% endcomment %}
+{% block extra_css %}
+<style>
+  @view-transition { navigation: none; }
+  * { view-transition-name: none !important; }
+  #match-games [hidden] { display: none !important; }
+  #match-games [data-mg-winner][aria-pressed="true"] { box-shadow: inset 0 0 0 4px currentColor; }
+  #match-games [data-mg-game][aria-current] { background: rgb(var(--court-line)); }
+</style>
+{% endblock %}
+
+{% block full_bleed %}
+{% csrf_token %}
+{{ bootstrap|json_script:"match-games-bootstrap" }}
+{{ config|json_script:"match-games-config" }}
+<div id="match-games" data-no-pull-refresh
+     class="fixed inset-0 z-50 flex flex-col bg-court text-bone">
+  <noscript>
+    <div class="flex flex-1 flex-col justify-center gap-4 p-6">
+      <p class="text-title">Recording games here needs JavaScript.</p>
+      {% if bootstrap.finished %}
+      <a href="{% url 'pingpong:match_detail' match.pk %}" class="btn-paddle self-start">See the match</a>
+      {% else %}
+      <a href="{% url 'pingpong:game_add' match.pk %}" class="btn-paddle self-start">Enter a game by hand</a>
+      <a href="{% url 'pingpong:match_detail' match.pk %}" class="btn-quiet self-start">Back to the match</a>
+      {% endif %}
+    </div>
+  </noscript>
+
+  <div data-mg-app hidden class="mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col overflow-y-auto pt-safe-top">
+
+    {# --- Games won ------------------------------------------------------- #}
+    <div class="flex flex-none items-center gap-3 px-4 pt-3">
+      {% for side in sides %}
+      {% if forloop.last %}<span class="n flex-none text-[34px] leading-none" aria-hidden="true">–</span>{% endif %}
+      <p class="flex min-w-0 flex-1 items-center gap-2.5 {% if forloop.last %}flex-row-reverse text-right{% endif %}">
+        <span class="{{ side.hue }} hue-bar w-1"></span>
+        <span class="line-clamp-2 min-w-0 flex-1 text-[16px] font-extrabold leading-tight">{{ side.label }}</span>
+        <span data-mg-tally="{{ side.number }}" class="n flex-none text-[34px] leading-none"></span>
+      </p>
+      {% endfor %}
+    </div>
+
+    {# --- Saved or not: a word and a glyph, never amber -------------------- #}
+    <div class="flex flex-none items-center gap-2 px-4 pb-2 pt-1.5 text-[12px] font-semibold text-muted-foreground">
+      <p role="status" data-mg-status class="flex min-h-[28px] min-w-0 items-center gap-1.5">
+        <span data-mg-glyph="check" hidden class="flex flex-none">{% icon "check" size="sm" %}</span>
+        <span data-mg-glyph="cloud-upload" hidden class="flex flex-none">{% icon "cloud-upload" size="sm" %}</span>
+        <span data-mg-glyph="cloud-off" hidden class="flex flex-none">{% icon "cloud-off" size="sm" %}</span>
+        <span data-mg-glyph="circle-alert" hidden class="flex flex-none">{% icon "circle-alert" size="sm" %}</span>
+        <span data-mg-status-text></span>
+      </p>
+      <a href="{{ config.login_url }}" data-mg-login hidden class="btn-ghost flex-none text-[13px]">Sign in</a>
+      <button type="button" data-action="retry" data-mg-retry hidden class="btn-ghost flex-none text-[13px]">Retry</button>
+      <span class="ml-auto flex-none">best of <span data-mg-best-of>{{ match.best_of }}</span></span>
+    </div>
+    <span class="rule flex-none"></span>
+
+    {# --- Another phone saved a game differently --------------------------- #}
+    <div data-mg-conflicts hidden role="alert"
+         class="flex flex-none items-start gap-3 border-b border-court-line bg-court-raised px-4 py-2">
+      <p data-mg-conflicts-text class="min-w-0 flex-1 whitespace-pre-line text-[13px] font-semibold leading-snug"></p>
+      <button type="button" data-action="dismiss" class="btn-ghost flex-none text-[13px]">OK</button>
+    </div>
+
+    {# --- Games so far. Tap one to fix it. --------------------------------- #}
+    <div data-mg-scroll class="min-h-[48px] flex-1 overflow-y-auto px-4">
+      <p data-mg-empty hidden class="py-4 text-[13px] font-semibold leading-relaxed text-muted-foreground">
+        After each game, tap who won, then the other side’s points.
+      </p>
+      <ol data-mg-games></ol>
+      <template data-mg-game-row>
+        <li>
+          <button type="button" data-mg-game class="pressable-flat flex min-h-[46px] w-full items-center gap-3 border-b border-court-line text-left">
+            {% for side in sides %}<span data-bar="{{ side.number }}" class="{{ side.hue }} hue-bar my-2 w-1"></span>{% endfor %}
+            <span data-mg-game-name class="flex-none text-[13px] font-extrabold"></span>
+            <span class="sr-only">won by</span>
+            <span data-mg-game-winner class="min-w-0 flex-1 truncate text-[13px] font-semibold text-muted-foreground"></span>
+            <span data-mg-game-score class="n flex-none text-[18px]"></span>
+            <span class="flex flex-none text-muted-foreground">{% icon "pencil" size="sm" %}<span class="sr-only">Fix this game</span></span>
+          </button>
+        </li>
+      </template>
+    </div>
+
+    {# --- Who won, and how many points the other side got ------------------ #}
+    <section data-mg-question hidden class="flex-none border-t-2 border-court-line px-4 pb-3 pt-2">
+      <div class="flex min-h-[44px] items-center justify-between gap-3">
+        <h1 data-mg-heading tabindex="-1" class="text-[20px] font-extrabold leading-tight tracking-[-0.02em] outline-none"></h1>
+        <button type="button" data-action="cancel" data-mg-cancel hidden class="btn-ghost flex-none text-[13px]">Cancel</button>
+      </div>
+      <div class="flex gap-1.5">
+        {% for side in sides %}
+        <button type="button" data-mg-winner="{{ side.number }}" aria-pressed="false"
+                class="hue-fill {{ side.hue }} flex min-h-[72px] min-w-0 flex-1 items-center justify-between gap-2 px-4 text-left text-[18px] font-extrabold leading-tight tracking-[-0.02em]">
+          <span class="line-clamp-2 min-w-0">{{ side.label }}</span>
+          <span data-mg-check hidden class="flex flex-none">{% icon "check" size="md" %}</span>
+        </button>
+        {% endfor %}
+      </div>
+
+      {# Reserved height: the buttons above never move when a pad appears. #}
+      <div class="min-h-[232px] pt-2">
+        <div data-mg-pads hidden>
+          <p data-mg-prompt class="mb-2 truncate text-[14px] font-semibold"></p>
+          <div data-mg-pad="short" role="group" aria-label="Points of the side that lost" class="grid grid-cols-4 gap-1.5">
+            {% for loser, winner in short_pad %}
+            <button type="button" data-loser="{{ loser }}" data-winner="{{ winner }}" aria-label="{{ winner }} – {{ loser }}"
+                    class="surface n min-h-[60px] text-[22px]">{{ loser }}</button>
+            {% endfor %}
+            <button type="button" data-action="long" aria-label="{{ long_pad.0.0 }} or more" class="surface n min-h-[60px] text-[22px]">{{ long_pad.0.0 }}+</button>
+          </div>
+          <div data-mg-pad="long" hidden role="group" aria-label="Points of the side that lost" class="grid grid-cols-6 gap-1.5">
+            {% for loser, winner in long_pad %}
+            <button type="button" data-loser="{{ loser }}" data-winner="{{ winner }}" aria-label="{{ winner }} – {{ loser }}"
+                    class="surface n min-h-[44px] text-[17px]">{{ loser }}</button>
+            {% endfor %}
+            <button type="button" data-action="short" class="col-span-2 min-h-[44px] border border-court-edge text-[13px] font-extrabold text-bone-dim">Back</button>
+            <a href="{% url 'pingpong:game_add' match.pk %}" data-mg-by-hand
+               class="col-span-2 flex min-h-[44px] items-center justify-center text-[13px] font-extrabold text-muted-foreground underline">Enter it by hand</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {# --- The result ------------------------------------------------------- #}
+    <section data-mg-result hidden class="min-h-[370px] flex-none border-t-2 border-court-line px-4 pb-3 pt-5">
+      <h1 data-mg-result-heading tabindex="-1" class="text-title outline-none"></h1>
+      <p data-mg-result-note class="mt-2 text-[14px] font-semibold leading-relaxed text-muted-foreground"></p>
+      <button type="button" data-action="finish" data-mg-finish hidden class="btn-paddle mt-4 min-h-[60px] w-full justify-center">
+        {% icon "trophy" size="sm" %}<span>Finish match</span>
+      </button>
+      <a href="{% url 'pingpong:match_detail' match.pk %}" data-mg-see-match hidden class="btn-paddle mt-4 min-h-[60px] w-full">See the match</a>
+    </section>
+
+    {# --- Undo and Exit, above the home indicator -------------------------- #}
+    <div class="flex flex-none items-stretch justify-between border-t-2 border-court-line pb-safe-bottom">
+      <button type="button" data-action="undo" data-mg-undo hidden
+              class="flex min-h-[56px] items-center gap-2 border-r border-court-line px-4 text-[14px] font-extrabold">
+        {% icon "undo-2" size="sm" %}<span>Undo last game</span>
+      </button>
+      <a href="{% url 'pingpong:match_detail' match.pk %}"
+         class="ml-auto flex min-h-[56px] min-w-[88px] items-center justify-end px-4 text-[14px] font-extrabold text-muted-foreground">Exit</a>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{# Order matters: the transport, the recorder, then the page. #}
+<script defer src="{% static 'pingpong/js/live_session.js' %}"></script>
+<script defer src="{% static 'pingpong/js/match_games.js' %}"></script>
+<script defer src="{% static 'pingpong/js/match_games_page.js' %}"></script>
+{% endblock %}

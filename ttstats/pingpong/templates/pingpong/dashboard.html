@@ -59,6 +59,26 @@ before you read what.
   </section>
   {% endfor %}
 
+  {% include 'pingpong/_games_unsent.html' %}
+
+  {% comment %}
+  Between games: started, not live, nobody has won yet. Neutral on purpose --
+  amber is for a match being scored live this second.
+  {% endcomment %}
+  {% for match in matches_in_progress %}
+  <section class="surface" data-testid="match-in-progress">
+    <a href="{{ match.url }}" class="flex min-h-[64px] items-center gap-3 p-3">
+      <span class="min-w-0 flex-1">
+        <span class="label-cap block">Match in progress</span>
+        <span class="mt-1 block text-[18px] font-extrabold leading-tight tracking-[-0.02em]">
+          You <span class="n">{{ match.my_games }} – {{ match.their_games }}</span> {{ match.opponent }}
+        </span>
+      </span>
+      <span class="flex flex-none items-center gap-1.5 text-[13px] font-extrabold text-paddle">Continue {% icon "arrow-right" size="sm" %}</span>
+    </a>
+  </section>
+  {% endfor %}
+
   {% comment %}
   Waiting for an opponent (KAN-157): a clubmate started a shared-scoring
   lobby and opened it to the club. Not amber -- nobody is playing yet -- and

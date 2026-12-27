@@ -495,6 +495,12 @@ class Match(ClubStampedMixin, SideLabelMixin, models.Model):
     # changed it, from any scorer's stream. Duplicates, gaps and rule
     # rejections leave it alone. Pollers compare it to decide whether to
     # re-fetch. Written with the state, in the same queryset ``.update()``.
+    #
+    # On a NON-live match it is the revision of the recorded games: +1 per list
+    # the between-games recorder applies (``services.replace_games``). The live
+    # endpoints refuse non-live matches, so the two uses never meet. The old
+    # game form and the admin do not bump it, which is why the recorder's
+    # endpoint compares the games as well.
     live_rev = models.PositiveIntegerField(default=0)
 
     # Set the first time the "match confirmed, here is your Elo" push goes
@@ -912,12 +918,17 @@ class Game(models.Model):
             return ""
         return self.match.side_label(self.winner_side)
 
-    def save(self, *args, **kwargs):
-        # Auto-determine which side won this game
+    def set_winner_from_scores(self):
+        """The side with more points won. ``save()`` calls it; bulk writes,
+        which skip ``save()``, must (``services.replace_games``)."""
         if self.team1_score > self.team2_score:
             self.winner_side = Side.ONE
         elif self.team2_score > self.team1_score:
             self.winner_side = Side.TWO
+
+    def save(self, *args, **kwargs):
+        # Auto-determine which side won this game
+        self.set_winner_from_scores()
 
         super().save(*args, **kwargs)
 

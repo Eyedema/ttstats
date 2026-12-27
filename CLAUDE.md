@@ -166,6 +166,6 @@ When adding a feature, also add an integration test for its happy path. These mu
 
 Subsystem details live in `.claude/rules/*.md`. Each declares `paths:` and loads
 only when Claude touches matching files: `tenancy`, `clubs`, `caching`,
-`match-pipeline`, `live-scoring`, `championships`, `frontend`, `push`, `offline`,
+`match-pipeline`, `live-scoring`, `between-games`, `championships`, `frontend`, `push`, `offline`,
 `passkeys`, `observability`, `flags`, `build-and-deploy`, `ops`, `seasons`, `jobs`. Decision
 records: `docs/decisions/`; tenancy runbook: `docs/tenancy-rollout.md`.

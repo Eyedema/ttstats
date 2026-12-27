@@ -148,7 +148,12 @@ no winner yet) is stated in words instead.
     <div class="mb-2 flex items-baseline justify-between">
       <h2 class="label-cap">Games</h2>
       {% if not match.winner_side %}
-      <a href="{% url 'pingpong:game_add' match.pk %}" class="text-[11px] font-extrabold uppercase tracking-[0.1em] text-paddle">Add a game</a>
+      <span class="flex items-baseline gap-4">
+        <a href="{% url 'pingpong:game_add' match.pk %}" class="text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">Enter by hand</a>
+        {% if game_rows %}
+        <a href="{% url 'pingpong:match_games' match.pk %}" class="text-[11px] font-extrabold uppercase tracking-[0.1em] text-paddle">Record games</a>
+        {% endif %}
+      </span>
       {% endif %}
     </div>
     <span class="rule"></span>
@@ -187,7 +192,7 @@ no winner yet) is stated in words instead.
         A match without games has no score to agree on.
       </p>
       {% if not match.winner_side %}
-      <a href="{% url 'pingpong:game_add' match.pk %}" class="btn-paddle mt-3 w-full">Add the first game</a>
+      <a href="{% url 'pingpong:match_games' match.pk %}" class="btn-paddle mt-3 w-full">Record games</a>
       {% endif %}
     </div>
     {% endif %}

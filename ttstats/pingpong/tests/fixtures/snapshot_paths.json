@@ -7,6 +7,7 @@
   "^/pingpong/leaderboard/$",
   "^/pingpong/matches/(?:[0-9]+)/live/$",
   "^/pingpong/matches/(?:[0-9]+)/$",
+  "^/pingpong/matches/(?:[0-9]+)/games/$",
   "^/pingpong/matches/$",
   "^/pingpong/players/(?:[0-9]+)/$",
   "^/pingpong/seasons/$",

@@ -424,6 +424,8 @@
 
                 <!-- Form Actions -->
                 <div class="flex flex-col sm:flex-row gap-3 sm:justify-end">
+                    {# First in the source in this mode, so Enter in a field starts the match too. #}
+                    {% if games_mode and not object %}{% include 'pingpong/_start_match_button.html' %}{% endif %}
                     <a href="{% if object %}{% url 'pingpong:match_detail' object.pk %}{% else %}{% url 'pingpong:match_list' %}{% endif %}" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
                         {% icon "x" css="w-4 h-4" %}
                         Cancel
@@ -433,7 +435,8 @@
                         {% if object %}Update Match{% else %}Create Match{% endif %}
                     </button>
                     {% if not object %}
-                    <button type="submit" name="start_live" value="1" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[48px]">
+                    {% if not games_mode %}{% include 'pingpong/_start_match_button.html' %}{% endif %}
+                    <button type="submit" name="start_live" value="1" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md px-4 py-3 text-sm font-medium transition-colors min-h-[48px] {% if games_mode %}border bg-card hover:bg-secondary{% else %}bg-primary text-primary-foreground hover:bg-primary/90{% endif %}">
                         {% icon "check" css="w-4 h-4" %}
                         Score live
                     </button>

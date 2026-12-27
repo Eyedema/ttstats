@@ -1,5 +1,5 @@
 from django.urls import path
-from . import live_lobby_views, season_views, views
+from . import live_lobby_views, match_games_views, season_views, views
 
 app_name = "pingpong"
 
@@ -38,6 +38,9 @@ urlpatterns = [
         views.GameCreateView.as_view(),
         name="game_add",
     ),
+    # Between-games recorder: game scores only, no points.
+    path("matches/<int:pk>/games/", match_games_views.MatchGamesView.as_view(), name="match_games"),
+    path("matches/<int:pk>/games/sync/", match_games_views.MatchGamesSyncView.as_view(), name="match_games_sync"),
     path('match/<int:pk>/confirm/', views.match_confirm, name='match_confirm'),
 
     # Live scoreboard (KAN-4)

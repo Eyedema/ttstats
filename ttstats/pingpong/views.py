@@ -668,6 +668,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
     CONFIRMATION_LIMIT = 4
     RIVALRY_LIMIT = 3
     FIXTURE_LIMIT = 3
+    IN_PROGRESS_LIMIT = 2
+    IN_PROGRESS_DAYS = 7
+    # The form's clock is UTC. Someone east of it who corrects the hour to
+    # their own stores a start that is still ahead, by up to UTC+14.
+    IN_PROGRESS_AHEAD = timedelta(hours=14)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
@@ -676,6 +681,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         context.update(
             {
                 "live_matches": self._live_matches(player),
+                "matches_in_progress": self._matches_in_progress(player),
                 "waiting_lobbies": self._waiting_lobbies(player),
                 "pending_confirmations": self._pending_confirmations(player),
                 "rivalries": self._rivalries(player),
@@ -746,6 +752,48 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 }
             )
         return live
+
+    # --- Between games -------------------------------------------------------
+
+    def _matches_in_progress(self, player):
+        """Recent non-live matches this player is in that nobody has won yet.
+
+        Both players see it, so either phone can carry on in the between-games
+        recorder. Recent only: an abandoned match must not sit here for good.
+        """
+        if player is None:
+            return []
+
+        now = timezone.now()
+        qs = (
+            Match.objects.filter(
+                participants__player=player,
+                winner_side__isnull=True,
+                date_played__gte=now - timedelta(days=self.IN_PROGRESS_DAYS),
+                date_played__lte=now + self.IN_PROGRESS_AHEAD,
+            )
+            .distinct()
+            .prefetch_related(participants_prefetch())
+            .order_by("-date_played")[: self.IN_PROGRESS_LIMIT]
+        )
+        rows = []
+        for match in qs:
+            cache_side_players(match)
+            _, theirs = self._sides_relative_to(match, player)
+            mine, other = match.side1_score, match.side2_score
+            if not self._is_side_one(match, player):
+                mine, other = other, mine
+            rows.append(
+                {
+                    "pk": match.pk,
+                    "opponent": " & ".join(p.name for p in theirs) or "Unknown",
+                    "my_games": mine,
+                    "their_games": other,
+                    "best_of": match.best_of,
+                    "url": reverse("pingpong:match_games", args=[match.pk]),
+                }
+            )
+        return rows
 
     # --- Waiting for an opponent (KAN-157) ---------------------------------
 
@@ -931,7 +979,7 @@ class PlayView(LoginRequiredMixin, TemplateView):
     """Play: the only screen in the app that starts something.
 
     Play is a tab because starting a match is the app's reason to exist, and a
-    button rather than a list because there are exactly three ways to begin
+    button rather than a list because there are only a few ways to begin
     one. It holds no data and makes no queries -- it is a fork in the road.
     """
 
@@ -984,10 +1032,7 @@ class GameCreateView(LoginRequiredMixin, CreateView):
 
         # Check if match is already complete
         if self.match.winner_side:
-            messages.warning(
-                request, f"This match is already complete. {self.match.winner_label} won!"
-            )
-            return redirect("pingpong:match_detail", pk=self.match.pk)
+            return self._already_complete()
 
         return super().dispatch(request, *args, **kwargs)
 
@@ -1002,12 +1047,35 @@ class GameCreateView(LoginRequiredMixin, CreateView):
         context["next_game_number"] = (last_game.game_number + 1) if last_game else 1
         return context
 
+    def _already_complete(self):
+        messages.warning(
+            self.request, f"This match is already complete. {self.match.winner_label} won!"
+        )
+        return redirect("pingpong:match_detail", pk=self.match.pk)
+
     def form_valid(self, form):
+        # The recorder on another phone may be writing this match's games:
+        # without the lock a finished match could be completed twice.
+        with transaction.atomic():
+            get_object_or_404(Match.all_objects.select_for_update(), pk=self.match.pk)
+            self.match.refresh_from_db()
+            if self.match.winner_side:
+                return self._already_complete()
+            return self._save_game(form)
+
+    def _save_game(self, form):
         form.instance.match = self.match
         # Auto-set game_number if not provided
         if not form.instance.game_number:
             last_game = self.match.games.order_by("-game_number").first()
             form.instance.game_number = (last_game.game_number + 1) if last_game else 1
+
+        # `match` is not a form field, so the form cannot check this itself.
+        if self.match.games.filter(game_number=form.instance.game_number).exists():
+            form.add_error(
+                "game_number", f"Game {form.instance.game_number} is already recorded."
+            )
+            return self.form_invalid(form)
 
         # Save the game
         self.object = form.save()
@@ -1062,7 +1130,14 @@ class MatchCreateView(LoginRequiredMixin, CreateView):
         # the match with is_live=True — jump straight into the scoreboard.
         if getattr(self, "_start_live", False):
             return reverse_lazy("pingpong:live_scoreboard", kwargs={"pk": self.object.pk})
+        if self._start_games:
+            return reverse_lazy("pingpong:match_games", kwargs={"pk": self.object.pk})
         return reverse_lazy("pingpong:match_detail", kwargs={"pk": self.object.pk})
+
+    @property
+    def _start_games(self):
+        """The "Start match" button: straight on to the between-games recorder."""
+        return bool(self.request.POST.get("start_games"))
 
     def get_initial(self):
         """Match length and location from the query string, for the lobby's
@@ -1079,11 +1154,16 @@ class MatchCreateView(LoginRequiredMixin, CreateView):
         location = self.request.GET.get("location", "")
         if location.isdigit():
             initial["location"] = int(location)
+        # The match is starting now: nobody should type a date courtside.
+        if self.request.GET.get("mode") == "games":
+            initial["date_played"] = timezone.localtime()
         return initial
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["locations"] = Location.objects.all()
+        # Play's "Record a match": "Start match" is the main button.
+        context["games_mode"] = self.request.GET.get("mode") == "games"
 
         # Add user permission info for template
         context["is_staff"] = self.request.user.is_staff
@@ -1226,7 +1306,9 @@ class MatchCreateView(LoginRequiredMixin, CreateView):
             )
             form.save_m2m()
             return HttpResponseRedirect(self.get_success_url())
-        else:
+        elif not self._start_games:
+            # The recorder is full-bleed and shows no messages: one set here
+            # would surface on some later page.
             messages.success(self.request, "Match created successfully!")
 
         response = super().form_valid(form)
