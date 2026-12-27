@@ -178,9 +178,10 @@ class TestOneMigrate:
         assert box.state["running"] == OLD
         assert box.last_good == OLD
 
-    def test_up_waits_for_the_healthcheck(self, tmp_path):
+    def test_recreate_up_waits_for_the_healthcheck(self, tmp_path):
+        """Rollout polls the new container's health instead (TestRollout)."""
         box = Box(tmp_path)
-        box.run(NEW, "new222")
+        box.run(NEW, "new222", SWAP_MODE="recreate")
         up = next(c for c in box.state["calls"] if "up" in c["argv"] and "web" in c["argv"])
         assert "--wait" in up["argv"]
 
@@ -217,9 +218,11 @@ class TestSmokeAndRollback:
         # Reported from inside the container that is serving again.
         assert any("python" in e for e in box.state.get("execs", []))
 
-    def test_unhealthy_new_container_rolls_back(self, tmp_path):
+    def test_unhealthy_new_container_rolls_back_in_recreate_mode(self, tmp_path):
+        """In rollout mode the old one was never stopped (TestRollout)."""
         box = Box(tmp_path, healthy={NEW: False})
-        self._assert_rolled_back(box, box.run(NEW, "new222", SMOKE_TIMEOUT="0"))
+        result = box.run(NEW, "new222", SMOKE_TIMEOUT="0", SWAP_MODE="recreate")
+        self._assert_rolled_back(box, result)
 
     def test_broken_page_rolls_back(self, tmp_path):
         box = Box(tmp_path, broken_pages={NEW: ["/pingpong/login/"]})
@@ -234,9 +237,9 @@ class TestSmokeAndRollback:
         result = box.run(NEW, "not-this-sha", SMOKE_TIMEOUT="0")
         self._assert_rolled_back(box, result)
 
-    def test_failed_rollback_is_exit_4(self, tmp_path):
+    def test_failed_rollback_is_exit_4_in_recreate_mode(self, tmp_path):
         box = Box(tmp_path, healthy={NEW: False, OLD: False})
-        result = box.run(NEW, "new222", SMOKE_TIMEOUT="0")
+        result = box.run(NEW, "new222", SMOKE_TIMEOUT="0", SWAP_MODE="recreate")
         assert result.returncode == 4
         assert "ROLLBACK FAILED" in result.stdout
 
@@ -311,9 +314,25 @@ class TestRollout:
         assert [c["image"] for c in box.state["containers"]] == [OLD]
         assert box.state["containers"][0]["id"] != "c0"  # a fresh old-image container
 
-    def test_default_mode_is_recreate(self, tmp_path):
+    def test_failed_rollback_after_rollout_is_exit_4(self, tmp_path):
+        """The new release fails the smoke test and the old image no longer
+        comes up: the new container is left running, and the exit says look."""
+        box = Box(tmp_path, broken_pages={NEW: ["/sw.js"]}, healthy={OLD: False})
+        result = box.run(NEW, "new222", SWAP_MODE="rollout")
+
+        assert result.returncode == 4, result.stdout + result.stderr
+        assert "ROLLBACK FAILED" in result.stdout
+        assert [c["image"] for c in box.state["containers"]] == [NEW]
+
+    def test_default_mode_is_rollout(self, tmp_path):
         box = Box(tmp_path)
         box.run(NEW, "new222")
+        assert any("--scale" in c["argv"] for c in box.state["calls"])
+
+    def test_recreate_is_still_available(self, tmp_path):
+        box = Box(tmp_path)
+        result = box.run(NEW, "new222", SWAP_MODE="recreate")
+        assert result.returncode == 0
         assert not any("--scale" in c["argv"] for c in box.state["calls"])
 
 
