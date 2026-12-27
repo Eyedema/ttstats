@@ -79,7 +79,8 @@ Procedures (lost VPS, rollback, table restore, pinned restart): `docs/runbooks/d
 - **Restores come from a dump, never `migrate`** (migration 0010 cannot apply
   to an empty Postgres, KAN-75). The drill restores into a throwaway
   `postgres:16` (512 MB, no network) and compares counts with prod, read-only.
-- Both check in to Sentry by URL (`SENTRY_CRON_URL_*`); a check-in failure
+- Both check in to Sentry by URL (`SENTRY_CRON_URL_*`), with `status` inside the
+  JSON body (Sentry answers 422 if it is only in the URL); a check-in failure
   never fails the backup. The cron pipe to `logger` loses the exit status, so
   Sentry is where a failed night shows.
 - Tests: `test_backup_scripts.py` with stand-ins for docker, age, rclone, curl.
