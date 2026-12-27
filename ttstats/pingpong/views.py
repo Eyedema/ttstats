@@ -1259,7 +1259,6 @@ class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["locations"] = Location.objects.all()
         # Play's "Record a match": "Start match" is the main button.
         context["games_mode"] = self.request.GET.get("mode") == "games"
 
@@ -1461,7 +1460,6 @@ class MatchUpdateView(LoginRequiredMixin, UpdateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["locations"] = Location.objects.all()
         context["is_complete"] = bool(self.object.winner_side)
         return context
 
@@ -2495,7 +2493,6 @@ class ScheduledMatchConvertView(LoginRequiredMixin, CreateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['scheduled_match'] = self.scheduled_match
-        context['locations'] = Location.objects.all()
         return context
 
     def get_success_url(self):

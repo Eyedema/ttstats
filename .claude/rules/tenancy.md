@@ -35,7 +35,10 @@ backwards, or conflating them, is the whole failure mode.
 - **A `queryset=` in a form class body is evaluated at import time**, with no
   user and no club, so it is unfiltered forever -- a picker offering another
   club's players lets a user build a cross-club match. `ScopedChoicesMixin`
-  re-binds them per instantiation.
+  re-binds them per instantiation. A ModelForm's implicit FK fields (such as
+  `location`) are bound at import time too: name every Player/Location field in
+  `scoped_choice_fields`. `test_form_club_scoping.py` checks every form.
+- **`Location` has no scoped manager**: wrap it in `scope_to_active_club()`.
 - Which `all_objects` sites are scoped and which are transitively safe:
   `docs/decisions/kan-24-all-objects-audit.md`.
 
