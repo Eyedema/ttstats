@@ -7,7 +7,8 @@ from django.test import Client
 from factory.django import DjangoModelFactory
 
 from pingpong import live_scoring
-from pingpong.models import Championship, ChampionshipEntry, ChampionshipEntryMember, Club, ClubMembership, ClubRole, Game, JobRun, LiveLobby, LiveScorer, Location, Match, MatchConfirmation, Player, PlayerRating, ScheduledMatch, Season, SeasonStanding, Side
+from pingpong.achievement_definitions import ACHIEVEMENT_DEFINITIONS
+from pingpong.models import Achievement, Championship, ChampionshipEntry, ChampionshipEntryMember, Club, ClubMembership, ClubRole, Game, JobRun, LiveLobby, LiveScorer, Location, Match, MatchConfirmation, Player, PlayerRating, ScheduledMatch, Season, SeasonStanding, Side
 from pingpong.services import create_live_match, set_match_sides, set_scheduled_match_sides
 
 
@@ -528,3 +529,11 @@ def auth_client(db):
         c.force_login(user)
         return c
     return _make
+
+
+@pytest.fixture
+def seeded_achievements(db):
+    """Every achievement. Migration 0021 seeds them, but a transactional test
+    earlier on the same worker flushes them; ask for them by name."""
+    for definition in ACHIEVEMENT_DEFINITIONS:
+        Achievement.objects.get_or_create(slug=definition["slug"], defaults=definition)

@@ -141,6 +141,13 @@ class TestMatchRow:
         assert "vs Ada and Bob" in text_of(render("_match_row", match=match, pov=d))
         assert "Ada and Bob v Cat and Dan" in text_of(render("_match_row", match=match))
 
+    def test_doubles_can_name_the_partner(self):
+        a, b, c, d = (PlayerFactory(name=n) for n in ("Ada", "Bob", "Cat", "Dan"))
+        match = finished_match([a, b], [c, d])
+        html = render("_match_row", match=match, pov=a, partner=b)
+        assert text_of(html) == "Sat 05 vs Cat and Dan with Bob 3–0 Won"
+        assert " with " not in text_of(render("_match_row", match=match, pov=a))
+
     def test_a_long_name_truncates_and_the_score_does_not(self):
         match = finished_match([PlayerFactory(name=LONG_NAME)], [PlayerFactory(name="Bob")])
         html = render("_match_row", match=match)
@@ -270,3 +277,22 @@ class TestAchievementBadge:
         for item, extra in ((achievement("none", threshold=1), {"progress": 0}),
                             (achievement("gold"), {})):
             assert "Not earned yet" in text_of(render("_achievement_badge", achievement=item, **extra))
+
+    def test_compact_leaves_out_what_the_section_already_says(self):
+        """Under an "Achievements" heading "Earned" twelve times over is noise,
+        but a screen reader still hears it."""
+        html = render("_achievement_badge", achievement=achievement("gold"), earned=True, compact=True)
+        assert text_of(html) == "Win Streak Gold Earned"
+        assert '<span class="sr-only">Earned</span>' in html
+        html = render("_achievement_badge", achievement=achievement("none"), earned=True, compact=True)
+        assert text_of(html) == "Win Streak Earned"
+        assert "mt-1" not in html
+
+    def test_described_says_what_it_takes_and_how_much_is_left(self):
+        item = achievement("silver", threshold=50)
+        item.description = "Play 50 matches"
+        html = render("_achievement_badge", achievement=item, describe=True, to_go=17)
+        assert text_of(html) == "Win Streak Silver Play 50 matches · 17 to go"
+        assert "border-dashed" in html
+        html = render("_achievement_badge", achievement=item, describe=True)
+        assert text_of(html) == "Win Streak Silver Play 50 matches"

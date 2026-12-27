@@ -123,6 +123,13 @@ class TestPlayerListView:
 # PlayerDetailView
 # ===========================================================================
 
+def _match_rows(resp):
+    """The match rows as a reader sees them, without the date."""
+    rows = re.findall(r"<a [^>]*data-match-row>(.*?)</a>", resp.content.decode(), re.S)
+    texts = [" ".join(re.sub(r"<[^>]+>", " ", row).split()) for row in rows]
+    return [text[text.index("vs "):] for text in texts]
+
+
 @pytest.mark.django_db
 class TestPlayerDetailView:
     def test_access(self):
@@ -162,20 +169,11 @@ class TestPlayerDetailView:
 
         c = _login_client(u)
         resp = c.get(reverse("pingpong:player_detail", args=[p.pk]))
-        row = resp.context["matches"][0]
-
-        assert row.opponent_player == other
-        assert row.opponent_label == "Rival Rita"
-        assert (row.p1_score, row.p2_score) == (3, 0)
-        assert row.player_won is True
+        assert _match_rows(resp) == ["vs Rival Rita 3–0 Won"]
 
         # And from the opponent's page the same match mirrors.
         resp = c.get(reverse("pingpong:player_detail", args=[other.pk]))
-        row = resp.context["matches"][0]
-        assert row.opponent_player == p
-        assert row.opponent_label == "Viewed Vic"
-        assert (row.p1_score, row.p2_score) == (0, 3)
-        assert row.player_won is False
+        assert _match_rows(resp) == ["vs Viewed Vic 0–3 Lost"]
 
     def test_streak_calculation(self):
         u, p = _verified_user_with_player()

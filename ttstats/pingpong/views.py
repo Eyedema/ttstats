@@ -518,6 +518,12 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
                 'streak_type': streaks['streak_type'],
                 'longest_win_streak': streaks['longest_win_streak'],
                 'longest_loss_streak': streaks['longest_loss_streak'],
+                # Win or loss only, oldest first, for the form strip. It is the
+                # whole record, so it names no match: the viewer may not see
+                # it. Entries cached before KAN-174 lack this, hence no strip.
+                'recent_results': [
+                    _player_won(player, m) for m in confirmed_matches[:10]
+                ][::-1],
             }
             cache.set(stats_cache_key, cached_stats, 600)
 
@@ -540,33 +546,16 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
         except EmptyPage:
             confirmed_matches_page = paginator.page(paginator.num_pages)
 
-        # Add p1_score, p2_score, and player_won to each match from player's perspective
         for match in confirmed_matches_page.object_list:
             cache_side_players(match)
-            # Everything below is from the viewer's perspective: the template
-            # must not re-derive it, because the legacy `match.player1` it used
-            # to compare against no longer exists and silently reads as empty.
-            if _player_side(player, match) == Side.ONE:
-                match.p1_score = match.team1_score
-                match.p2_score = match.team2_score
-                own_side = match.cached_team1_players
-                match.opponent_players = match.cached_team2_players
-                match.opponent_label = match.cached_side2_label
-            else:
-                match.p1_score = match.team2_score
-                match.p2_score = match.team1_score
-                own_side = match.cached_team2_players
-                match.opponent_players = match.cached_team1_players
-                match.opponent_label = match.cached_side1_label
             # From the prefetch, never `match.side1_players`: that is a fresh
-            # query per read, and the page renders each row twice.
-            match.partner_players = [p for p in own_side if p.pk != player.pk]
-            match.opponent_player = (
-                match.opponent_players[0] if match.opponent_players else None
+            # query per row. `_match_row.html` works out the rest from `pov`.
+            own_side = (
+                match.cached_team1_players
+                if _player_side(player, match) == Side.ONE
+                else match.cached_team2_players
             )
-
-            # Check if player won (works for both 1v1 and 2v2)
-            match.player_won = _player_won(player, match)
+            match.partner = next((p for p in own_side if p.pk != player.pk), None)
 
         # Achievement data
         achievement_progress = get_achievement_progress(player)
@@ -575,6 +564,15 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
 
         # Per-format ratings with their provisional/unrated state (KAN-48/50).
         context['format_ratings'] = ratings.player_format_ratings(player)
+        context.update(self._rating_lists(context['format_ratings']))
+        context.update(self._achievement_lists(achievement_progress))
+
+        user = self.request.user
+        context['is_own_page'] = player.user_id == user.pk
+        # The manager gives staff every match and a member only their own.
+        context['sees_every_match'] = (
+            context['is_own_page'] or user.is_staff or user.is_superuser
+        )
 
         context.update({
             'matches': confirmed_matches_page.object_list,
@@ -592,6 +590,67 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
         })
 
         return context
+
+    # Achievements whose progress only ever goes up, so "3 to go" is true. A
+    # win streak or a rating gap is a best-ever figure: one short of the mark
+    # says nothing about how close the player is now.
+    COUNTING_GROUPS = ('matches_played', 'matches_won', 'deuce_master', 'rivalry')
+
+    @classmethod
+    def _achievement_lists(cls, progress):
+        """Earned, the three closest to being earned, and everything else."""
+        unearned = [item for item in progress if not item['earned']]
+        closest = sorted(
+            (
+                item for item in unearned
+                if item['achievement'].group in cls.COUNTING_GROUPS
+                and 0 < item['progress'] < item['threshold']
+            ),
+            key=lambda item: item['progress'] / item['threshold'],
+            reverse=True,
+        )[:3]
+        for item in closest:
+            item['to_go'] = item['threshold'] - item['progress']
+        return {
+            'earned_achievements': [item for item in progress if item['earned']],
+            'closest_achievements': closest,
+            'other_achievements': [item for item in unearned if item not in closest],
+        }
+
+    @staticmethod
+    def _rating_lists(format_ratings):
+        """The one rating the page leads with, and the others below it.
+
+        All-time singles, the series the chart draws; all-time doubles for a
+        player rated only there. The others never repeat it. A format with no
+        rating at all is one line, and a player with none has no list.
+        """
+        season = format_ratings['season']
+        formats = format_ratings['formats']
+        rated = [f for f in formats if f['all_time']['rating']]
+        lead = next(iter(rated), formats[0])
+        others = []
+        for entry in formats if rated else []:
+            if entry not in rated:
+                others.append({
+                    'label': entry['label'], 'scope': 'No rated match yet',
+                    'cell': entry['all_time'],
+                })
+                continue
+            if season is not None:
+                others.append({
+                    'label': entry['label'], 'scope': season.name,
+                    'cell': entry['season'],
+                })
+            if entry is not lead:
+                others.append({
+                    'label': entry['label'], 'scope': 'All-time',
+                    'cell': entry['all_time'],
+                })
+        return {
+            'headline_rating': {'label': lead['label'], 'cell': lead['all_time']},
+            'other_ratings': others,
+        }
 
     @staticmethod
     def _point_stats_context(player):
@@ -613,17 +672,46 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
         if not stats.has_sample:
             return {"has_point_stats": False}
 
+        serve_confident = stats.serve.is_confident()
+        receive_confident = stats.receive.is_confident()
+        deuce_confident = stats.deuce.is_confident(point_stats.MIN_SAMPLE_GAMES)
+
+        def caveat(confident, minimum, unit):
+            return "" if confident else f" · Small sample (under {minimum} {unit})"
+
+        # One `_stat.html` each; a figure with nothing behind it has no value
+        # and so renders nothing.
+        cells = [
+            {
+                "label": label,
+                "value": f"{rate.percent:.0f}%" if rate.total else None,
+                "note": f"{rate.won} of {rate.total} points {verb}"
+                + caveat(confident, point_stats.MIN_SAMPLE_POINTS, "points"),
+            }
+            for label, rate, verb, confident in (
+                ("Serving", stats.serve, "served", serve_confident),
+                ("Receiving", stats.receive, "received", receive_confident),
+            )
+        ]
+        cells.append({
+            "label": "Deuce games",
+            "value": f"{stats.deuce.won} of {stats.deuce.total}" if stats.deuce.total else None,
+            "note": "won" + caveat(deuce_confident, point_stats.MIN_SAMPLE_GAMES, "games"),
+        })
+        best = stats.largest_deficit_overcome
+        cells.append({
+            "label": "Comebacks",
+            "value": stats.comebacks,
+            "note": f"won from {point_stats.COMEBACK_DEFICIT}+ down"
+            + (f", best from {best}" if best else ""),
+        })
+
         return {
             "has_point_stats": True,
             "point_stats": stats,
-            "point_serve_confident": stats.serve.is_confident(),
-            "point_receive_confident": stats.receive.is_confident(),
-            "point_deuce_confident": stats.deuce.is_confident(
-                point_stats.MIN_SAMPLE_GAMES
-            ),
-            "point_min_sample": point_stats.MIN_SAMPLE_POINTS,
-            "point_min_sample_games": point_stats.MIN_SAMPLE_GAMES,
-            "point_comeback_deficit": point_stats.COMEBACK_DEFICIT,
+            "point_cells": cells,
+            "point_serve_confident": serve_confident,
+            "point_receive_confident": receive_confident,
         }
 
     def _calculate_streaks(self, matches):
