@@ -480,6 +480,25 @@ class TestNotificationSettingsView:
             assert f'name="{kind.value}"' in content
             assert str(kind.label) in content
 
+    def test_the_header_names_the_page(self, client):
+        logged_in(client)
+
+        content = client.get(reverse('pingpong:notification_settings')).content.decode()
+
+        assert re.search(r'class="vt-title[^"]*">Notifications</span>', content)
+
+    def test_every_push_state_starts_hidden(self, client):
+        # Fail closed: push.js reveals exactly one, and without it none shows.
+        logged_in(client)
+
+        content = client.get(reverse('pingpong:notification_settings')).content.decode()
+
+        states = dict(re.findall(r'data-push-state="([\w-]+)"\s+class="([^"]*)"', content))
+        assert set(states) == {
+            'on', 'off', 'denied', 'ios-install', 'unsupported', 'unconfigured',
+        }
+        assert all('hidden' in css.split() for css in states.values())
+
     def test_every_kind_has_a_preference_field(self):
         # Without its `push_<kind>` field a toggle renders but its save is
         # silently dropped (setattr on a non-field), so the kind is unmutable.
