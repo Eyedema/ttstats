@@ -86,8 +86,7 @@ before you read what.
   {% endcomment %}
   {% if waiting_lobbies %}
   <section data-testid="waiting-lobbies">
-    <h2 class="label-cap mb-2 block">Waiting for an opponent</h2>
-    <span class="rule mb-3"></span>
+    {% include 'pingpong/_section.html' with title="Waiting for an opponent" %}
 
     <div class="space-y-2">
       {% for lobby in waiting_lobbies %}
@@ -203,8 +202,7 @@ before you read what.
   {# ---------------------------------------------------------------- #}
   {% if rivalries %}
   <section>
-    <h2 class="label-cap mb-2 block">Live rivalries</h2>
-    <span class="rule mb-3"></span>
+    {% include 'pingpong/_section.html' with title="Live rivalries" %}
 
     <div class="space-y-2">
       {% for r in rivalries %}
@@ -230,8 +228,7 @@ before you read what.
   {# ---------------------------------------------------------------- #}
   {% if fixtures %}
   <section>
-    <h2 class="label-cap mb-2 block">On the calendar</h2>
-    <span class="rule mb-3"></span>
+    {% include 'pingpong/_section.html' with title="On the calendar" %}
 
     <div class="space-y-2">
       {% for f in fixtures %}
@@ -254,23 +251,12 @@ before you read what.
   {# ---------------------------------------------------------------- #}
   {% if recent_matches %}
   <section>
-    <div class="mb-2 flex items-baseline justify-between">
-      <h2 class="label-cap">Lately</h2>
-      <a href="{% url 'pingpong:match_list' %}" class="text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">All matches</a>
-    </div>
-    <span class="rule mb-3"></span>
+    {% url 'pingpong:match_list' as match_list_url %}
+    {% include 'pingpong/_section.html' with title="Lately" link_url=match_list_url link_label="All matches" %}
 
     <div class="divide-y divide-court-line">
       {% for match in recent_matches %}
-      <a href="{% url 'pingpong:match_detail' match.pk %}" class="flex items-center gap-3 py-2.5">
-        <span class="n w-14 flex-none text-[12px] font-semibold text-muted-foreground">{{ match.date_played|date:"D d" }}</span>
-        <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
-          <span class="{% if match.winner_side != 1 %}text-muted-foreground{% endif %}">{{ match.cached_side1_label }}</span>
-          <span class="text-muted-foreground">v</span>
-          <span class="{% if match.winner_side != 2 %}text-muted-foreground{% endif %}">{{ match.cached_side2_label }}</span>
-        </span>
-        <span class="n text-[15px]">{{ match.team1_score }}–{{ match.team2_score }}</span>
-      </a>
+      {% include 'pingpong/_match_row.html' %}
       {% endfor %}
     </div>
   </section>

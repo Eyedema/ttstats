@@ -1,0 +1,16 @@
+{% comment %}
+One figure: a label, the number, an optional note. No icon and no box; the
+caller lays several out in a grid. With no `value` it renders nothing, so a
+page never shows an "N/A" (0 is a value).
+
+A rating goes through `_rating_value.html` instead, which carries its ±.
+
+Context: `label`, `value`. Optional: `note` (e.g. the counts behind a rate).
+{% endcomment %}
+{% if value is not None and value != "" %}
+<div class="min-w-0">
+  <p class="label-cap">{{ label }}</p>
+  <p class="n mt-1 text-[24px] leading-tight">{{ value }}</p>
+  {% if note %}<p class="mt-0.5 text-[12px] font-semibold text-muted-foreground">{{ note }}</p>{% endif %}
+</div>
+{% endif %}

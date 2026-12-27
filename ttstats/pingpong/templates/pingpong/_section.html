@@ -1,0 +1,15 @@
+{% comment %}
+The app's only section heading: a `.label-cap` over a 2px rule. The content
+follows it as a sibling.
+
+The link is 11px of text; its negative margin gives it a 44px target without
+moving the rule.
+
+Context: `title`. Optional: `level` (heading level, default 2), `link_url` and
+`link_label` (one quiet link on the right).
+{% endcomment %}
+<div class="mb-2 flex items-baseline justify-between gap-3">
+  <h{{ level|default:2 }} class="label-cap">{{ title }}</h{{ level|default:2 }}>
+  {% if link_url %}<a href="{{ link_url }}" class="-my-3.5 min-w-[44px] flex-none py-3.5 text-right text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">{{ link_label }}</a>{% endif %}
+</div>
+<span class="rule mb-3"></span>

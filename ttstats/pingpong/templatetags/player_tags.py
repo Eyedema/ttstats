@@ -47,3 +47,20 @@ def hue(player):
 def player_bar(player, css="hue-bar"):
     """The 4px identity bar that prefixes rivalry and confirmation rows."""
     return format_html('<span class="{} {}" aria-hidden="true"></span>', hue(player), css)
+
+
+@register.filter
+def side_in(player, match):
+    """1 or 2, the side `player` is on in `match`, or None if they did not play.
+
+    Reads the lists `views.cache_side_players` attached, so it costs no query;
+    a match that skipped that call has no sides here and answers None.
+    """
+    if player:
+        for side, players in (
+            (1, getattr(match, "cached_team1_players", ())),
+            (2, getattr(match, "cached_team2_players", ())),
+        ):
+            if player in players:
+                return side
+    return None

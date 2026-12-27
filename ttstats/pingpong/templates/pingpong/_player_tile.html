@@ -1,0 +1,10 @@
+{% load player_tags %}
+{% comment %}
+A player's initial on a square of their own hue. Decoration: always print the
+name beside it (`player_link`), which is why it is hidden from screen readers.
+A missing player gets "?".
+
+Context: `player` (Player or None). Optional: `size` ('lg' = page header;
+default = list row).
+{% endcomment %}
+<span class="{{ player|hue }} hue-fill flex flex-none items-center justify-center {% if size == 'lg' %}h-16 w-16 text-[26px]{% else %}h-10 w-10 text-[18px]{% endif %} font-extrabold leading-none" aria-hidden="true">{{ player.name|first|upper|default:"?" }}</span>
