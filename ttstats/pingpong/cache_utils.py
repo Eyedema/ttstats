@@ -201,7 +201,6 @@ def invalidate_match_caches(match):
         keys_to_delete.extend([
             f'{prefix}dashboard_total_players',
             f'{prefix}dashboard_total_matches',
-            f'{prefix}dashboard_recent_matches',
             f'{prefix}live_championships_count',
         ])
         invalidate_leaderboard(club=club)

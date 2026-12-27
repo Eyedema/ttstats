@@ -49,6 +49,10 @@ unsynced ops, so a stale copy still shows the right score. Everything else
 (every POST, all JSON, every other page) is not intercepted. Reading other
 pages offline is KAN-131's job, and it must label what it shows.
 
+The between-games recorder (`/games/`, `between-games.md`) later joined this
+cache because it meets the same condition: its HTML states no score, and its
+script redraws the games from the phone's own record.
+
 ## Explicitly left out
 
 - **Creating a match offline.** The match row must exist; starting and

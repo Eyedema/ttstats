@@ -83,7 +83,6 @@ class TestInvalidateMatchCaches:
         keys = [
             "dashboard_total_players",
             "dashboard_total_matches",
-            "dashboard_recent_matches",
         ]
         _seed(*keys)
 

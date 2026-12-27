@@ -4,7 +4,7 @@ import { ORIGIN, fetchEvent, loadWorker, messageEvent } from './sw_harness.mjs';
 
 export const ME = '0123456789abcdef';
 export const OTHER = 'fedcba9876543210';
-export const SNAP = (identity) => `ttstats-snap-ttstats-v5-test-${identity}`;
+export const SNAP = (identity) => `ttstats-snap-ttstats-v6-test-${identity}`;
 export const DAY = 24 * 60 * 60 * 1000;
 
 export const PAGE = (text) =>

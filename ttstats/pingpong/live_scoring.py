@@ -144,6 +144,16 @@ def is_valid_final_score(t1_points: int, t2_points: int) -> bool:
     return True
 
 
+def winner_points_for(loser_points: int) -> int:
+    """What the winner had when a finished game's loser had ``loser_points``.
+
+    The rule above read backwards: once somebody has won, the loser's points
+    fix the score (7 -> 11, 10 -> 12, 12 -> 14). The between-games recorder
+    asks for the loser's points only and derives the rest here.
+    """
+    return max(WIN_POINTS, loser_points + MIN_LEAD)
+
+
 def common_final_scores() -> list[tuple[int, int]]:
     """The handful of scorelines worth offering as one-key shortcuts.
 

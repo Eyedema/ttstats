@@ -113,13 +113,11 @@ class TestCacheInvalidation:
         p2 = PlayerFactory(with_user=True)
 
         cache.set('dashboard_total_matches', 10, 600)
-        cache.set('dashboard_recent_matches', [], 300)
 
         match = MatchFactory(player1=p1, player2=p2)
         confirm_match(match)
 
         assert cache.get('dashboard_total_matches') is None
-        assert cache.get('dashboard_recent_matches') is None
 
     def test_game_save_invalidates_caches(self):
         """Adding a game should invalidate match-related caches."""
@@ -251,31 +249,49 @@ class TestCachedContextProcessor:
 class TestCachedDashboard:
     """Test dashboard caching."""
 
-    def test_dashboard_caches_recent_matches(self):
-        """The club-wide 'Lately' list is shared, so it is cached once.
+    def test_lately_is_each_viewers_own_whoever_opened_today_first(self):
+        """'Lately' is filtered per viewer, so no viewer may be served another's.
 
-        The per-player blocks above it are not: a confirmation you have already
-        agreed to must not keep appearing under "Waiting on you" for five
-        minutes, and a live score is only worth showing if it is this second's.
+        It used to be cached under one key per club: whoever opened Today first
+        filled it for every clubmate.
         """
-        u, p = _verified_user_with_player()
-        c = _login_client(u)
+        u1, p1 = _verified_user_with_player()
+        u2, p2 = _verified_user_with_player()
+        first = MatchFactory(player1=p1, player2=PlayerFactory())
+        second = MatchFactory(player1=p2, player2=PlayerFactory())
 
-        assert cache.get('dashboard_recent_matches') is None
+        for user, own in ((u1, first), (u2, second), (u1, first)):
+            resp = _login_client(user).get(reverse("pingpong:dashboard"))
+            assert [m.pk for m in resp.context["recent_matches"]] == [own.pk]
 
-        resp = c.get(reverse("pingpong:dashboard"))
-        assert resp.status_code == 200
+    def test_lately_costs_the_same_queries_for_one_match_as_for_five(self):
+        """It is built on every load, so the page must not query per row.
 
-        assert cache.get('dashboard_recent_matches') is not None
+        Staff see every match, and matches between others reach no other
+        block on Today, so only this list grows between the two loads.
+        """
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
 
-    def test_dashboard_uses_the_cached_recent_matches(self):
-        u, p = _verified_user_with_player()
-        c = _login_client(u)
+        staff = UserFactory(is_staff=True)
+        PlayerFactory(user=staff)
+        client = _login_client(staff)
 
-        cache.set('dashboard_recent_matches', [], 300)
+        def load():
+            with CaptureQueriesContext(connection) as ctx:
+                resp = client.get(reverse("pingpong:dashboard"))
+            return len(resp.context["recent_matches"]), len(ctx)
 
-        resp = c.get(reverse("pingpong:dashboard"))
-        assert resp.context['recent_matches'] == []
+        MatchFactory(player1=PlayerFactory(), player2=PlayerFactory())
+        load()  # fill the unrelated caches (nav reading, flags)
+        one, queries_for_one = load()
+        for _ in range(4):
+            MatchFactory(player1=PlayerFactory(), player2=PlayerFactory())
+        load()
+        five, queries_for_five = load()
+
+        assert (one, five) == (1, 5)
+        assert queries_for_five == queries_for_one
 
 
 @pytest.mark.django_db

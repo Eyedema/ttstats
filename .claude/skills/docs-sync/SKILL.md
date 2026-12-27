@@ -17,6 +17,15 @@ Check that the documentation still describes the code. Report only what is
 | `.claude/skills/*/SKILL.md` | Workflows (e.g. `frontend-verification`). |
 | `docs/` | Runbooks (`tenancy-rollout.md`) and decision records (`docs/decisions/`). |
 
+## Writing rules
+
+- If no rule file fits, create one with `paths:` frontmatter naming the files it
+  governs, and add it to the CLAUDE.md index.
+- Decision records and history go in `docs/decisions/`, not in rules.
+- Write the rule plus one clause of why. Incident narratives and measurements
+  belong in the commit message.
+- Check a rule isn't already stated elsewhere before adding it.
+
 ## Instructions
 
 1. **Run the mechanical guard first:**

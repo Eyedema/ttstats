@@ -1,7 +1,8 @@
 """Server side of the service worker's offline caches (KAN-82, KAN-132).
 
 The worker (`templates/pingpong/sw.js`) caches hashed static files and the
-live scoreboard page (KAN-82), and read-only page snapshots (KAN-131,
+two scoring pages, the live scoreboard (KAN-82) and the between-games
+recorder, and read-only page snapshots (KAN-131,
 KAN-133). This module owns the inputs it needs from Python:
 
 * **What to precache at install** (`SW_PRECACHE`). Static paths, resolved
@@ -76,13 +77,17 @@ SNAPSHOT_ALLOWLIST = frozenset({
 })
 
 # Where a link on a saved copy may still go with no connection (KAN-146): the
-# snapshot allowlist, plus the live scoreboard, which the worker keeps its own
-# copy of (KAN-82) so a scorer can get back to a match from a saved Today.
+# snapshot allowlist, plus the live scoreboard and the between-games recorder,
+# which the worker keeps its own copies of (KAN-82) so a scorer can get back to
+# a match from a saved Today.
 # Every other link, form and htmx request on a saved copy says "Needs a
 # connection" instead of failing obscurely (static/pingpong/js/snapshot_mode.js).
-OFFLINE_NAVIGABLE = SNAPSHOT_ALLOWLIST | {"pingpong:live_scoreboard"}
+OFFLINE_NAVIGABLE = SNAPSHOT_ALLOWLIST | {
+    "pingpong:live_scoreboard",
+    "pingpong:match_games",
+}
 
-# What the scoreboard needs to boot with no signal, cached when the worker
+# What the scoreboard and the recorder need to boot with no signal, cached when the worker
 # installs. Anything else under /static/ is cached the first time a controlled
 # page loads it, so a file missing here still works offline after one online
 # visit; listing it makes the very first offline open work too.
@@ -104,6 +109,8 @@ SW_PRECACHE = (
     "pingpong/js/live_outbox.js",
     "pingpong/js/live_session.js",
     "pingpong/js/scoreboard.js",
+    "pingpong/js/match_games.js",
+    "pingpong/js/match_games_page.js",
     "pingpong/icons/app/icon-192.png",
 )
 

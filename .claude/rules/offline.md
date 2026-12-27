@@ -17,8 +17,8 @@ paths:
 
 # Offline: the service worker's caches
 
-Two caches answer navigations with no signal: the live scoreboard (KAN-82,
-writing offline) and read-only snapshots of other pages (KAN-131, reading
+Two caches answer navigations with no signal: the scoring pages (the live
+scoreboard, KAN-82, and the between-games recorder; writing offline) and read-only snapshots of other pages (KAN-131, reading
 offline). Why each is shaped as it is: `docs/decisions/kan-76-offline-scoring.md`
 and `docs/decisions/kan-131-offline-snapshots.md`.
 
@@ -42,12 +42,13 @@ and `docs/decisions/kan-131-offline-snapshots.md`.
   `staticAssets` (cache-first, only `/static/` names carrying a 12-hex
   manifest hash, so dev's unhashed files are never cached), then
   `scoreboardShell` (KAN-82: navigations to `/pingpong/matches/<pk>/live/`
-  only: network first, 3 s timeout, stored copy on no answer/timeout/5xx),
+  and `/games/` only, never their JSON: network first, 3 s timeout, stored copy on no answer/timeout/5xx),
   then `snapshotNavigation` (KAN-133: other navigations under `/pingpong/`,
   never `/live/` or `HX-Request`). Anything else, every POST, htmx and
   `fetch()` (prefetch included), `/live/state/` and `/live/sync/`, is not
   intercepted; only same-origin GETs reach the table. The scoreboard is a
-  shell that rebuilds from bootstrap + outbox; a snapshot is stale and is
+  shell that rebuilds from bootstrap + outbox, and the recorder one that
+  rebuilds from the phone's record (its HTML must state no score); a snapshot is stale and is
   only ever served labelled.
 - **Snapshots (KAN-131): the server opts in, the worker labels.** Stored only
   from a 2xx navigation carrying `X-TTStats-Snapshot: 1` whose identity equals
@@ -68,7 +69,7 @@ and `docs/decisions/kan-131-offline-snapshots.md`.
   with the flag on, after `offline.js`; inert unless
   `html[data-freshness="snapshot"]`). Capture-phase `submit`/`click` stop
   forms, htmx triggers and links outside `offline.OFFLINE_NAVIGABLE` (the
-  allowlist + the scoreboard), rendered as anchored regex sources by
+  allowlist + the two scoring pages), rendered as anchored regex sources by
   `json_script` `snapshot-paths` (`offline_navigation_paths()`, pinned to
   `tests/fixtures/snapshot_paths.json`, which `tests/js/snapshot_mode.test.mjs`
   uses): toast "Needs a connection", nothing sent. Every htmx request is
@@ -86,9 +87,11 @@ and `docs/decisions/kan-131-offline-snapshots.md`.
   its HTML is digested into `BUILD`, so editing the template reinstalls the
   worker. Shown for a `/pingpong/` navigation with no saved copy only on a
   network error, the proxy's 502/503/504, or no answer by `NAV_GIVE_UP_MS`
-  (12 s), and only while a snapshot partition exists (kill switch = off).
+  (12 s), and only while a snapshot partition exists **or a scoring page is
+  stored**: the kill switch turns saved read-only pages off, not the way back
+  to a match being scored when the app is opened from its icon.
   Never for a 2xx/3xx/4xx/500. `offline_page.js` lists the current partition
-  via `{type:'list-snapshots'}`.
+  via `{type:'list-snapshots'}`, after "Matches you can keep scoring".
 - **Background warm-up (KAN-136)**: `base.html` renders `snapshot-warm`
   (`offline.warm_urls`: Today, the Table, own player page, last 3 confirmed
   matches; max 6, all allowlisted; one query, flag on only).
@@ -110,7 +113,8 @@ and `docs/decisions/kan-131-offline-snapshots.md`.
   `{type:'identity'}` from `<meta name="ttstats-identity">` (empty when logged
   out: drop all) and `{type:'purge'}` on submit of a `data-sw-purge` form (Log
   out). A redirect/403/404/410 for a scoreboard evicts it, as does
-  `{type:'live-match-complete', url}` from the page. Switching club drops the
+  `{type:'live-match-complete', url}` from the page (for the recorder the only
+  way: a finished match answers 200 there). Switching club drops the
   copy until the next online open. Not `Clear-Site-Data`: its `"storage"` type
   would also wipe the outbox and the worker.
 - **Cache names carry `BUILD` = `VERSION` + a digest of the precache URLs**

@@ -5,8 +5,8 @@ container once a day at 03:15 UTC. The runner (`ttstats/pingpong/jobs.py`)
 handles locking, run logging and failure isolation, so this is the only line
 the host needs: a new job is registered in code, not here.
 
-It also carries two host scripts that are not Django jobs, **commented out until
-KAN-117 (remote + keys) is done** (see `deploy/backup/README.md`):
+It also carries two host scripts that are not Django jobs. They need the remote
+and keys from KAN-117 on the host (see `deploy/backup/README.md`):
 
 | When (UTC) | What | Log tag |
 |---|---|---|
@@ -16,7 +16,7 @@ KAN-117 (remote + keys) is done** (see `deploy/backup/README.md`):
 The backup runs before the 03:15 jobs so it captures the day before point
 retention prunes anything. Each script reports to its own Sentry cron monitor;
 the exit status is lost in the `| logger` pipe, so Sentry (not cron mail) is
-where a failure shows. To enable: uncomment both lines and re-install below.
+where a failure shows.
 
 Jobs are **never** run from the deploy workflow. The SSH deploy step has a
 timeout that has already failed deploys, and a job must not extend it.
@@ -47,7 +47,7 @@ timeout that has already failed deploys, and a job must not extend it.
 docker compose -f compose.prod.yml exec -T web python manage.py run_scheduled_jobs --list
 docker compose -f compose.prod.yml exec -T web python manage.py run_scheduled_jobs --dry-run
 journalctl -t ttstats-jobs --since today     # or: grep ttstats-jobs /var/log/syslog
-journalctl -t ttstats-backup --since today   # once enabled
+journalctl -t ttstats-backup --since today
 journalctl -t ttstats-drill --since "-31 days"
 ```
 

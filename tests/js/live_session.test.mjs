@@ -379,6 +379,24 @@ describe('fetchTransport: a stale CSRF token is refreshed once', () => {
     assert.equal(calls[2].token, 'new');
   });
 
+  test('the body is {ops} unless the caller encodes its own, on the retry too', async () => {
+    const bodies = [];
+    const { fetch } = fakeFetch({ validToken: 'new' });
+    const recording = (url, init) => {
+      if (init.body !== undefined) bodies.push(JSON.parse(init.body));
+      return fetch(url, init);
+    };
+    await transportFor(recording).sync([{ seq: 1, type: 'undo' }]);
+    await LiveSession.fetchTransport({
+      fetch: recording, syncUrl: '/sync/', stateUrl: '/state/', csrfToken: () => 'old',
+      encode: (payload) => ({ wrapped: payload }),
+    }).sync({ games: [] });
+    assert.deepEqual(bodies, [
+      { ops: [{ seq: 1, type: 'undo' }] }, { ops: [{ seq: 1, type: 'undo' }] },
+      { wrapped: { games: [] } }, { wrapped: { games: [] } },
+    ]);
+  });
+
   test('the refreshed token is kept for later syncs', async () => {
     const { fetch, calls } = fakeFetch({ validToken: 'new' });
     const transport = transportFor(fetch);

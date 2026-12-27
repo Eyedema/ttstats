@@ -106,14 +106,16 @@ class TestServiceWorkerRoutes:
         assert 'const SNAP_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;' in body
         assert 'const NAV_TIMEOUT_MS = 4000;' in body
 
-    def test_scoreboard_route_claims_only_live_scoreboard_navigations(self, client):
+    def test_scoreboard_route_claims_only_the_two_scoring_pages(self, client):
         body = self.body(client)
-        assert r"const SCOREBOARD = /^\/pingpong\/matches\/\d+\/live\/$/;" in body
+        assert r"const SCOREBOARD = /^\/pingpong\/matches\/\d+\/(?:live|games)\/$/;" in body
         assert "request.mode === 'navigate' && SCOREBOARD.test(url.pathname)" in body
 
     def test_scoreboard_pattern_rejects_its_json_and_post_siblings(self, client):
-        pattern = re.compile(r'^/pingpong/matches/\d+/live/$')
+        pattern = re.compile(r'^/pingpong/matches/\d+/(?:live|games)/$')
         assert pattern.match('/pingpong/matches/12/live/')
+        assert pattern.match('/pingpong/matches/12/games/')
+        assert not pattern.match('/pingpong/matches/12/games/sync/')
         for path in ('state/', 'sync/', 'point/', 'undo/', 'start/', 'side-switch/'):
             assert not pattern.match(f'/pingpong/matches/12/live/{path}')
         assert not pattern.match('/pingpong/leaderboard/')
@@ -135,7 +137,7 @@ class TestServiceWorkerRoutes:
     def test_version_bumped_and_build_keyed_on_the_precache(self, client):
         body = self.body(client)
         urls = offline.precache_urls()
-        assert "const VERSION = 'ttstats-v5';" in body
+        assert "const VERSION = 'ttstats-v6';" in body
         assert f"const BUILD = VERSION + '-{offline.build_key(urls, offline.offline_page_html())}';" in body
         assert f'const PRECACHE = {json.dumps(urls)};' in body
 

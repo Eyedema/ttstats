@@ -96,7 +96,7 @@
                                     {% icon "eye" css="w-4 h-4" %}
                                     View
                                 </a>
-                                {% if user.is_staff %}
+                                {% if user.is_staff or user.is_superuser or player.user_id == user.pk %}{# same rule as Player.user_can_edit #}
                                 <a href="{% url 'pingpong:player_edit' player.pk %}" class="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium hover:bg-secondary rounded-md transition-colors">
                                     {% icon "pencil" css="w-4 h-4" %}
                                     Edit
@@ -160,10 +160,12 @@
                         {% icon "eye" css="w-4 h-4" %}
                         View Profile
                     </a>
+                    {% if user.is_staff or user.is_superuser or player.user_id == user.pk %}{# same rule as Player.user_can_edit #}
                     <a href="{% url 'pingpong:player_edit' player.pk %}" class="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium hover:bg-secondary rounded-md transition-colors border min-h-[44px]">
                         {% icon "pencil" css="w-4 h-4" %}
                         Edit
                     </a>
+                    {% endif %}
                 </div>
             </div>
             {% endfor %}

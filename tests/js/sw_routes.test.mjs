@@ -40,6 +40,12 @@ describe('service worker route table', () => {
     }
   });
 
+  test('the recorder page is claimed; its JSON is not', () => {
+    assert.equal(claims(listeners, '/pingpong/matches/7/games/', { mode: 'navigate' }), true);
+    assert.equal(claims(listeners, '/pingpong/matches/7/games/sync/'), false);
+    assert.equal(claims(listeners, '/pingpong/matches/7/games/sync/', { method: 'POST' }), false);
+  });
+
   test('sanity: the scoreboard navigation IS claimed', () => {
     // Proves the harness can see a claim, so the pass-throughs above mean something.
     assert.equal(claims(listeners, '/pingpong/matches/7/live/', { mode: 'navigate' }), true);

@@ -71,6 +71,9 @@ class TestPrecacheList:
             "pingpong/js/live_session.js",
             "pingpong/js/scoreboard.js",
             "pingpong/js/offline.js",
+            # The between-games recorder (with live_session.js above).
+            "pingpong/js/match_games.js",
+            "pingpong/js/match_games_page.js",
             # base.html loads it on every page, the scoreboard included (KAN-135).
             "pingpong/js/connection.js",
         ):

@@ -1229,6 +1229,16 @@ class TestFinalScoreRules:
     def test_rejects_scores_that_cannot_happen(self, t1, t2, why):
         assert ls.is_valid_final_score(t1, t2) is False, why
 
+    @pytest.mark.parametrize(
+        "loser,winner", [(0, 11), (7, 11), (9, 11), (10, 12), (12, 14), (30, 32)]
+    )
+    def test_the_winners_points_follow_from_the_losers(self, loser, winner):
+        assert ls.winner_points_for(loser) == winner
+
+    def test_every_derived_score_is_a_valid_final_score(self):
+        for loser in range(60):
+            assert ls.is_valid_final_score(ls.winner_points_for(loser), loser)
+
     def test_presets_are_the_four_shortcut_scorelines(self):
         assert ls.common_final_scores() == [(11, 0), (11, 9), (0, 11), (9, 11)]
 
