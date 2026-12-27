@@ -51,7 +51,7 @@ from . import cache_utils
 from .managers import scope_to_active_club
 from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, format_side_label, NotificationKind, NotificationPreference, PushSubscription
 from .emails import send_scheduled_match_email, send_passkey_deleted_email
-from .services import create_live_match, set_match_sides, set_scheduled_match_sides
+from .services import confirm_as_participant, confirm_finisher, create_live_match, set_match_sides, set_scheduled_match_sides
 
 try:
     from django_otp_webauthn.models import WebAuthnCredential
@@ -1918,15 +1918,6 @@ class PlayerRegistrationView(CreateView):
         return super().form_invalid(form)
 
 
-def _confirm_as_participant(match, player) -> bool:
-    """Record ``player``'s agreement with the result; False if not in the match."""
-    if not match.participants.filter(player=player).exists():
-        return False
-    # get_or_create: confirming twice is a no-op, never a second row.
-    MatchConfirmation.objects.get_or_create(match=match, player=player)
-    return True
-
-
 @login_required
 def match_confirm(request, pk):
     """Allow a player to confirm a match.
@@ -1943,7 +1934,7 @@ def match_confirm(request, pk):
     try:
         user_player = Player.objects.get(user=request.user)
 
-        if not _confirm_as_participant(match, user_player):
+        if not confirm_as_participant(match, user_player):
             messages.error(request, "You are not a player in this match.")
             return redirect("pingpong:match_detail", pk=pk)
 
@@ -3276,21 +3267,6 @@ def _classify_seq(applied: int, seq: int) -> str:
     return "apply"
 
 
-def _confirm_completing_scorer(match: Match, caller: _LiveCaller) -> None:
-    """The phone that sent the winning point attests the score.
-
-    This runs inside that op's POST (CSRF-checked), never on the GET of
-    match_confirm the client then navigates to. Its own savepoint, and
-    failures are logged: like the point log, scoring wins over recording, and
-    the player can still tap Confirm on the match page.
-    """
-    try:
-        with transaction.atomic():
-            _confirm_as_participant(match, caller.player)
-    except Exception:
-        logger.exception("Could not confirm match %s for its scorer", match.pk)
-
-
 def _completion_redirect(match: Match) -> str | None:
     """Where a client learning that the match finished should go next."""
     if not match.is_live and match.winner_side is not None:
@@ -3342,7 +3318,7 @@ def _apply_op(match: Match, caller: _LiveCaller, op: dict) -> JsonResponse:
     if not result.applied:
         return _op_error(match, caller, op.get("seq"), result.error, result.status)
     if result.redirect_url:
-        _confirm_completing_scorer(match, caller)
+        confirm_finisher(match, caller.player)
     return JsonResponse(
         _scoreboard_payload(match, caller=caller, redirect_url=result.redirect_url)
     )
@@ -3894,7 +3870,7 @@ class LiveSyncView(LoginRequiredMixin, View):
                 rejected = {"seq": op["seq"], "error": result.error}
                 break
             if result.redirect_url:
-                _confirm_completing_scorer(match, caller)
+                confirm_finisher(match, caller.player)
 
         payload = _scoreboard_payload(
             match, caller=caller, redirect_url=_completion_redirect(match)

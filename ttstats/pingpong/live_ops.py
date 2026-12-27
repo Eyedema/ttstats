@@ -473,7 +473,7 @@ def _point(
         match.is_live = False
         # Hand off to match_confirm, which on a GET only forwards to
         # match_detail. The phone that sent this winning point is confirmed
-        # by the view inside this POST (views._confirm_completing_scorer);
+        # by the view inside this POST (services.confirm_finisher);
         # the other player confirms on match_detail or from the email the
         # post-save signal sends.
         redirect_url = reverse("pingpong:match_confirm", args=[match.pk])

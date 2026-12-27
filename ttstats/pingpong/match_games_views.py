@@ -22,8 +22,8 @@ from django.urls import reverse
 from django.views import View
 
 from . import live_scoring, match_state, offline
-from .models import Game, Match, Side
-from .services import replace_games
+from .models import Game, Match, Player, Side
+from .services import confirm_finisher, replace_games
 
 # Shape limits on what a phone may post, not rules of the game: they keep an
 # oversized integer from reaching the database.
@@ -57,11 +57,9 @@ def _stored_games(match):
     ]
 
 
-def _state(request, match, games, redirect_url=None):
+def _state(request, match, games):
     """What both verbs answer, and what the page boots from."""
     finished = match.winner_side is not None
-    if finished and redirect_url is None:
-        redirect_url = reverse("pingpong:match_detail", args=[match.pk])
     return {
         # Whose session this is: not always the one the page was opened with.
         "user_id": request.user.pk,
@@ -70,19 +68,13 @@ def _state(request, match, games, redirect_url=None):
         "best_of": match.best_of,
         "games_to_win": match_state.games_to_win(match.best_of),
         "finished": finished,
-        "redirect_url": redirect_url,
+        "redirect_url": (
+            reverse("pingpong:match_detail", args=[match.pk]) if finished else None
+        ),
         # A page the service worker served from its cache can carry a token
         # from an older secret (fetchTransport keeps this one).
         "csrf_token": get_token(request),
     }
-
-
-def _finish_url(match, user):
-    """Where the person who finished the match goes. ``match_confirm`` confirms
-    on GET, so only a participant who agreed to this score is sent there."""
-    if match.participants.filter(player__user_id=user.pk).exists():
-        return reverse("pingpong:match_confirm", args=[match.pk])
-    return reverse("pingpong:match_detail", args=[match.pk])
 
 
 # --- parsing ------------------------------------------------------------------
@@ -239,15 +231,16 @@ class MatchGamesSyncView(LoginRequiredMixin, View):
             raise Http404
         stored = _stored_games(match)
 
-        def answer(status=200, error=None, redirect_url=None):
-            state = _state(request, match, stored, redirect_url)
+        def answer(status=200, error=None):
+            state = _state(request, match, stored)
             if error:
                 state["error"] = error
             return JsonResponse(state, status=status)
 
         if match.winner_side is not None:
             if finish and games == stored:  # a repeated Finish
-                return answer(redirect_url=_finish_url(match, request.user))
+                confirm_finisher(match, Player.objects.filter(user=request.user).first())
+                return answer()
             return answer(409, "finished")
         if games == stored and not finish:  # a repeat
             return answer()
@@ -273,4 +266,6 @@ class MatchGamesSyncView(LoginRequiredMixin, View):
 
         replace_games(match, games)
         stored = games
-        return answer(redirect_url=_finish_url(match, request.user) if finish else None)
+        if finish:
+            confirm_finisher(match, Player.objects.filter(user=request.user).first())
+        return answer()

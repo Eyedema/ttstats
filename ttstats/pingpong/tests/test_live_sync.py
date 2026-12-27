@@ -256,12 +256,12 @@ class TestCompletionConfirmsTheScorer:
         assert Match.all_objects.get(pk=match.pk).is_confirmed is True
 
     def test_a_failing_confirmation_never_loses_the_winning_point(self, auth_client, monkeypatch):
-        from pingpong import views
+        from pingpong import services
 
         def broken(*args, **kwargs):
             raise RuntimeError("confirmation write failed")
 
-        monkeypatch.setattr(views, "_confirm_as_participant", broken)
+        monkeypatch.setattr(services, "confirm_as_participant", broken)
         match = live_match(best_of=1, started=True)
         client = auth_client(match.side1_players[0].user)
         resp = _sync(client, match, self._points("team1", range(1, 12)))

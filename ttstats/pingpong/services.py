@@ -1,4 +1,6 @@
 """Write-side helpers shared by the match/scheduled-match views."""
+import logging
+
 from django.db import IntegrityError, transaction
 from django.db.models import Case, Value, When
 from django.utils import timezone
@@ -11,10 +13,38 @@ from .models import (
     LiveLobby,
     LiveScorer,
     Match,
+    MatchConfirmation,
     MatchParticipant,
     ScheduledMatchParticipant,
     Side,
 )
+
+
+logger = logging.getLogger(__name__)
+
+
+def confirm_as_participant(match, player) -> bool:
+    """Record ``player``'s agreement with the result; False if not in the match."""
+    if not match.participants.filter(player=player).exists():
+        return False
+    # get_or_create: confirming twice is a no-op, never a second row.
+    MatchConfirmation.objects.get_or_create(match=match, player=player)
+    return True
+
+
+def confirm_finisher(match, player):
+    """Whoever sends the request that finishes a match attests its score.
+
+    Call it inside that request's POST (CSRF-checked): the GET of
+    match_confirm writes nothing. Its own savepoint, and failures are logged:
+    like the point log, scoring wins over recording, and the player can still
+    tap Confirm on the match page.
+    """
+    try:
+        with transaction.atomic():
+            confirm_as_participant(match, player)
+    except Exception:
+        logger.exception("Could not confirm match %s for its finisher", match.pk)
 
 
 def set_match_sides(match, side1_players, side2_players):

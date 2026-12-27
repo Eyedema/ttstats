@@ -69,6 +69,12 @@ def _stored(match):
     ]
 
 
+def _confirmed(match):
+    return set(
+        MatchConfirmation.objects.filter(match=match).values_list("player", flat=True)
+    )
+
+
 def _sync(client, match, games, *, base=(), rev=0, finish=False, override=None):
     body = {
         # The signed-in user's own pk, as the page sends it.
@@ -462,8 +468,10 @@ class TestFinish:
         assert resp.status_code == 200
         assert resp.json()["finished"] is True
         assert resp.json()["redirect_url"] == reverse(
-            "pingpong:match_confirm", args=[match.pk]
+            "pingpong:match_detail", args=[match.pk]
         )
+        # Whoever finishes agrees to the score, inside this (CSRF-checked) POST.
+        assert _confirmed(match) == {me.pk}
         match.refresh_from_db()
         assert match.winner_side == Side.ONE
         assert (match.team1_score_cache, match.team2_score_cache) == (3, 1)
@@ -480,9 +488,9 @@ class TestFinish:
         assert again.status_code == 200
         assert again.json()["redirect_url"] == resp.json()["redirect_url"]
         assert len(mailoutbox) == 2
+        assert _confirmed(match) == {me.pk}
 
-        client.get(resp.json()["redirect_url"])
-        _client(luca).get(reverse("pingpong:match_confirm", args=[match.pk]))
+        _client(luca).post(reverse("pingpong:match_confirm", args=[match.pk]))
         match.refresh_from_db()
         assert match.is_confirmed
         changes = RatingChange.objects.filter(match=match, rating__season=None)
@@ -498,6 +506,29 @@ class TestFinish:
             == 200
         )
         assert changes.count() == 2
+
+    def test_the_same_finish_from_the_other_player_confirms_them_too(
+        self, client, match, luca
+    ):
+        # Both phones held the same list and both people tapped Finish.
+        _sync(client, match, _games(A, A, A), finish=True)
+        resp = _sync(_client(luca), match, _games(A, A, A), finish=True)
+        assert resp.status_code == 200
+        match.refresh_from_db()
+        assert match.is_confirmed
+
+    def test_a_failing_confirmation_never_loses_the_result(
+        self, client, match, monkeypatch
+    ):
+        def broken(*args, **kwargs):
+            raise RuntimeError("confirmation write failed")
+
+        monkeypatch.setattr(services, "confirm_as_participant", broken)
+        resp = _sync(client, match, _games(A, A, A), finish=True)
+        assert resp.status_code == 200
+        match.refresh_from_db()
+        assert match.winner_side == Side.ONE
+        assert _confirmed(match) == set()
 
     def test_an_unverified_opponent_auto_confirms_and_rates_once(self, me):
         match = MatchFactory(player1=me, player2=_player(verified=False), best_of=3)
@@ -543,12 +574,13 @@ class TestFinish:
             == cup.pk
         )
 
-    def test_staff_who_do_not_play_are_not_sent_to_confirm(self, match):
+    def test_staff_who_do_not_play_confirm_nothing(self, match):
         staff = PlayerFactory(user=UserFactory(is_staff=True))
         resp = _sync(_client(staff), match, _games(A, A, A), finish=True)
         assert resp.json()["redirect_url"] == reverse(
             "pingpong:match_detail", args=[match.pk]
         )
+        assert _confirmed(match) == set()
 
     def test_a_different_list_on_a_finished_match_is_told_so(self, client, match, luca):
         _sync(client, match, _games(A, A, A), finish=True)
@@ -561,8 +593,6 @@ class TestFinish:
             assert resp.status_code == 409
             assert resp.json()["error"] == "finished"
             assert resp.json()["games"] == _games(A, A, A)
-            # Never match_confirm, which confirms on GET: this person has not
-            # agreed to this score.
             assert resp.json()["redirect_url"] == reverse(
                 "pingpong:match_detail", args=[match.pk]
             )

@@ -225,7 +225,7 @@ club check run **before** any wait; `last_seen_at` is still stamped.
 - **A GET of match_confirm never confirms**: it redirects to match_detail,
   whose Confirm button POSTs (a GET has no CSRF check, so a link could
   agree to a result for the viewer). The phone that sends the winning point
-  is confirmed inside that op's POST (`views._confirm_completing_scorer`,
+  is confirmed inside that op's POST (`services.confirm_finisher`,
   both `_apply_op` and `live_sync`), in its own savepoint: a failure is
   logged and never loses the point. The other phone confirms on match_detail.
 - `since != rev`: 200 at once. `since == rev` without `wait=1` (or on a
