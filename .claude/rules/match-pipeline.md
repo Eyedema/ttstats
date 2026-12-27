@@ -45,6 +45,8 @@ a ceiling and the slope, and the slope is the one that matters.
 - It is idempotent for two minutes, under a row lock on the source. **Query
   rematches with `Match.all_objects.filter(rematch_of=...)`**: the `rematches`
   accessor uses the default manager and hides live ones.
+- The endpoint takes `live=1` (scoreboard, singles) or `games=1` (between-games
+  recorder, doubles too); with neither it opens match detail.
 
 ## Achievements
 

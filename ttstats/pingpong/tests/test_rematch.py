@@ -154,8 +154,9 @@ class TestCreateRematch:
         assert new.rematch_of is None
 
 
-def post(client, match, live=None):
-    data = {} if live is None else {"live": live}
+def post(client, match, live=None, **data):
+    if live is not None:
+        data["live"] = live
     return client.post(reverse("pingpong:match_rematch", args=[match.pk]), data)
 
 
@@ -180,6 +181,56 @@ class TestMatchRematchView:
         assert not new.is_live
         assert response.url == reverse("pingpong:match_detail", args=[new.pk])
         assert client.get(response.url).status_code == 200
+
+    def test_games_lands_on_the_recorder_and_can_be_played_there(
+        self, source, p1, p2, auth_client
+    ):
+        """The between-games recorder: only the loser's points are tapped in."""
+        client = auth_client(p1.user)
+        response = post(client, source, games="1")
+
+        new = rematches_of(source).get()
+        assert not new.is_live
+        assert response.url == reverse("pingpong:match_games", args=[new.pk])
+        page = client.get(response.url)
+        assert page.status_code == 200
+
+        games = [
+            {"number": 1, "side1": 7, "side2": 11},
+            {"number": 2, "side1": 10, "side2": 12},
+        ]
+        answer = client.post(
+            reverse("pingpong:match_games_sync", args=[new.pk]),
+            {
+                "user_id": p1.user.pk,
+                "base_rev": page.context["bootstrap"]["rev"],
+                "base_games": [],
+                "games": games,
+                "finish": True,
+            },
+            content_type="application/json",
+        )
+        assert answer.status_code == 200
+        assert answer.json()["finished"]
+        new.refresh_from_db()
+        assert new.winner_side == Side.TWO
+        assert new.is_rematchable
+
+    def test_doubles_can_go_to_the_recorder(self, auth_client):
+        a, b, c, d = PlayerFactory.create_batch(4, with_user=True)
+        source = finished_match([a, b], [c, d], is_double=True)
+        client = auth_client(a.user)
+        response = post(client, source, games="1")
+        new = rematches_of(source).get()
+        assert response.url == reverse("pingpong:match_games", args=[new.pk])
+        assert client.get(response.url).status_code == 200
+
+    def test_games_after_a_live_tap_opens_the_scoreboard(self, source, p1, auth_client):
+        """The recorder refuses live matches, and the double tap reuses this one."""
+        client = auth_client(p1.user)
+        live = post(client, source, "1")
+        assert post(client, source, games="1").url == live.url
+        assert rematches_of(source).count() == 1
 
     def test_double_post_makes_one_match(self, source, p1, auth_client):
         client = auth_client(p1.user)

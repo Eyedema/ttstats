@@ -1333,7 +1333,10 @@ class MatchCreateView(LoginRequiredMixin, CreateView):
 @login_required
 @require_POST
 def match_rematch(request, pk):
-    """Play a finished match again (KAN-127); ``live=1`` opens the scoreboard.
+    """Play a finished match again (KAN-127).
+
+    ``live=1`` opens the scoreboard, ``games=1`` the between-games recorder,
+    neither the match page.
 
     A player action: staff who can see the match but did not play in it get
     a 403. Outsiders, and staff of another club, get the manager's 404.
@@ -1348,6 +1351,8 @@ def match_rematch(request, pk):
     match = create_rematch(source, by=player, live=request.POST.get("live") == "1")
     if match.is_live:
         return redirect("pingpong:live_scoreboard", pk=match.pk)
+    if request.POST.get("games") == "1":
+        return redirect("pingpong:match_games", pk=match.pk)
     return redirect("pingpong:match_detail", pk=match.pk)
 
 
