@@ -949,14 +949,15 @@ class DashboardView(LoginRequiredMixin, TemplateView):
     # --- Shared helpers -----------------------------------------------------
 
     def _recent_matches(self):
-        # Holds Match instances from a club-scoped query, so the key must carry
-        # the club or the first club to load the dashboard serves every other.
-        key = f"{cache_utils.club_prefix()}dashboard_recent_matches"
-        recent_matches = cache.get(key)
-        if recent_matches is None:
-            recent_matches = list(Match.objects.all().order_by("-date_played")[:5])
-            cache.set(key, recent_matches, 300)
-        return recent_matches
+        """The last five matches this viewer may see.
+
+        Never cached: the manager filters by viewer, so a copy shared by the
+        club shows one member's matches to the others.
+        """
+        matches = Match.objects.prefetch_related(participants_prefetch()).order_by(
+            "-date_played"
+        )[:5]
+        return [cache_side_players(match) for match in matches]
 
     @staticmethod
     def _is_side_one(match, player):

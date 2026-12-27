@@ -247,9 +247,9 @@ before you read what.
       <a href="{% url 'pingpong:match_detail' match.pk %}" class="flex items-center gap-3 py-2.5">
         <span class="n w-14 flex-none text-[12px] font-semibold text-muted-foreground">{{ match.date_played|date:"D d" }}</span>
         <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
-          <span class="{% if match.winner_side != 1 %}text-muted-foreground{% endif %}">{{ match.side1_label }}</span>
+          <span class="{% if match.winner_side != 1 %}text-muted-foreground{% endif %}">{{ match.cached_side1_label }}</span>
           <span class="text-muted-foreground">v</span>
-          <span class="{% if match.winner_side != 2 %}text-muted-foreground{% endif %}">{{ match.side2_label }}</span>
+          <span class="{% if match.winner_side != 2 %}text-muted-foreground{% endif %}">{{ match.cached_side2_label }}</span>
         </span>
         <span class="n text-[15px]">{{ match.team1_score }}–{{ match.team2_score }}</span>
       </a>

@@ -23,15 +23,6 @@ const test = base.test.extend({
 });
 const { expect } = base;
 
-// Finishing a match empties the club's cached "recent matches" on Today, and
-// the next person to open Today fills it with THEIR matches for everybody
-// (views.DashboardView._recent_matches: cached per club, filtered per user).
-// offline-snapshots.pwa.spec.js asserts on what one reader's Today names, so
-// put this user's back, as it was before this file ran.
-test.afterEach(async ({ page }) => {
-  await page.request.get('/pingpong/');
-});
-
 const game = (number, side1, side2) => ({ number, side1, side2 });
 
 /** Play -> Record a match -> an opponent -> Start match. */
