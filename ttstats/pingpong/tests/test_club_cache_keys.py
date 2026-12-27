@@ -119,7 +119,7 @@ class TestInvalidationIsPerClub:
     def test_a_players_caches_are_invalidated_in_their_own_club(self):
         club = ClubFactory()
         player = PlayerFactory(club=club)
-        key = f"{cache_utils.club_prefix(club)}player_stats_{player.pk}"
+        key = cache_utils.player_stats_key(player)
         cache.set(key, "stale", 600)
 
         cache_utils.invalidate_player_caches(player)
@@ -138,6 +138,27 @@ class TestInvalidationIsPerClub:
         from_other_club = cache_utils.club_prefix(player.club)
 
         assert from_own_club == from_other_club
+
+    def test_a_match_clears_every_record_key_in_its_players_club(self):
+        """KAN-172: whoever saves the match, and in either player order."""
+        club, other = ClubFactory(), ClubFactory()
+        p1, p2 = PlayerFactory(club=club), PlayerFactory(club=club)
+        match = MatchFactory(player1=p1, player2=p2)
+        keys = [
+            cache_utils.player_stats_key(p1),
+            cache_utils.player_stats_key(p2),
+            cache_utils.player_point_stats_key(p1),
+            cache_utils.player_point_stats_key(p2),
+            *cache_utils.h2h_keys(p1, p2),
+        ]
+        for key in keys:
+            assert key.startswith(f"club{club.pk}:{cache_utils.RECORD_INFIX}")
+            cache.set(key, "stale", 600)
+
+        _as_club(other)
+        cache_utils.invalidate_match_caches(match)
+
+        assert [cache.get(key) for key in keys] == [None] * len(keys)
 
     def test_a_cross_club_match_invalidates_both_clubs(self):
         """Representable by design (KAN-12). Half-invalidating one leaves the

@@ -30,6 +30,7 @@ from django.db import transaction
 from django.db.models import Max, Sum
 
 from . import cache_utils, point_stats
+from .managers import scope_to_active_club
 from .models import MatchPointSummary, PointEvent, Side
 
 logger = logging.getLogger(__name__)
@@ -273,16 +274,26 @@ def player_point_stats(player) -> point_stats.SideStats:
     -- so the common case costs one query once and nothing thereafter. Callers
     decide whether to render anything by asking ``has_sample``; they must not
     render a section for a zero state (S2.6).
+
+    Shared by the whole club, so it is scoped to the club and to nothing
+    narrower.
     """
     key = player_cache_key(player)
     folded = cache.get(key)
     if folded is None:
-        folded = _fold(MatchPointSummary.objects.filter(player=player))
+        folded = _fold(
+            scope_to_active_club(
+                MatchPointSummary.objects.filter(player=player),
+                club_lookup="match__club",
+            )
+        )
         cache.set(key, folded, CACHE_TTL)
     return _side_stats_from_fold(folded)
 
 
-def head_to_head_point_stats(player1, player2, shared_match_ids) -> dict:
+def head_to_head_point_stats(
+    player1, player2, shared_match_ids, *, use_cache=True
+) -> dict:
     """Both players' point records, restricted to the matches they shared.
 
     ``shared_match_ids`` is resolved by the caller because the caller already
@@ -290,9 +301,13 @@ def head_to_head_point_stats(player1, player2, shared_match_ids) -> dict:
     folding a player's whole career and subtracting would leak their global
     rate into a head-to-head comparison, which is precisely the number the
     screen exists to deny.
+
+    Pass ``use_cache=False`` when ``shared_match_ids`` may be only part of the
+    pair's matches (a viewer who is neither player nor staff): the entry names
+    the pair, not the viewer, so it must only ever hold the whole set.
     """
     key = head_to_head_cache_key(player1, player2)
-    cached = cache.get(key)
+    cached = cache.get(key) if use_cache else None
     if cached is None:
         cached = {}
         for player in (player1, player2):
@@ -301,7 +316,8 @@ def head_to_head_point_stats(player1, player2, shared_match_ids) -> dict:
                     player=player, match_id__in=shared_match_ids
                 )
             )
-        cache.set(key, cached, CACHE_TTL)
+        if use_cache:
+            cache.set(key, cached, CACHE_TTL)
 
     return {
         player.pk: _side_stats_from_fold(cached[str(player.pk)])

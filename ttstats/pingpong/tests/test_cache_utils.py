@@ -7,6 +7,7 @@ invalidation behaviour before the Team traversal inside
 import pytest
 from django.core.cache import cache
 
+from pingpong import cache_utils
 from pingpong.cache_utils import (
     invalidate_leaderboard,
     invalidate_match_caches,
@@ -28,9 +29,9 @@ class TestInvalidateMatchCaches:
         m = MatchFactory(player1=p1, player2=p2)
 
         keys = [
-            f"player_stats_{p1.pk}",
+            cache_utils.player_stats_key(p1),
             f"pending_matches_{p1.pk}",
-            f"player_stats_{p2.pk}",
+            cache_utils.player_stats_key(p2),
             f"pending_matches_{p2.pk}",
         ]
         _seed(*keys)
@@ -45,7 +46,7 @@ class TestInvalidateMatchCaches:
         m = MatchFactory(
             team1_players=players[:2], team2_players=players[2:], is_double=True
         )
-        keys = [f"player_stats_{p.pk}" for p in players]
+        keys = [cache_utils.player_stats_key(p) for p in players]
         _seed(*keys)
 
         invalidate_match_caches(m)
@@ -58,20 +59,26 @@ class TestInvalidateMatchCaches:
         p2 = PlayerFactory(with_user=True)
         m = MatchFactory(player1=p1, player2=p2)
 
-        key = f"h2h_{min(p1.pk, p2.pk)}_{max(p1.pk, p2.pk)}"
-        _seed(key)
+        # The page and the point fold, whichever player is asked for first.
+        keys = [
+            cache_utils.h2h_key(p1, p2),
+            cache_utils.h2h_key(p2, p1),
+            cache_utils.h2h_point_stats_key(p1, p2),
+        ]
+        assert len(set(keys)) == 3
+        _seed(*keys)
 
         invalidate_match_caches(m)
 
-        assert cache.get(key) is None
+        for key in keys:
+            assert cache.get(key) is None
 
     def test_does_not_clear_head_to_head_key_for_doubles(self):
         players = [PlayerFactory(with_user=True) for _ in range(4)]
         m = MatchFactory(
             team1_players=players[:2], team2_players=players[2:], is_double=True
         )
-        pks = sorted(p.pk for p in players)
-        key = f"h2h_{pks[0]}_{pks[-1]}"
+        key = cache_utils.h2h_key(players[0], players[-1])
         _seed(key)
 
         invalidate_match_caches(m)
@@ -105,7 +112,7 @@ class TestInvalidatePlayerCaches:
     def test_clears_player_and_dashboard_keys(self):
         p = PlayerFactory()
         keys = [
-            f"player_stats_{p.pk}",
+            cache_utils.player_stats_key(p),
             f"pending_matches_{p.pk}",
             "dashboard_total_players",
         ]
@@ -119,11 +126,11 @@ class TestInvalidatePlayerCaches:
     def test_leaves_other_players_untouched(self):
         p = PlayerFactory()
         other = PlayerFactory()
-        _seed(f"player_stats_{other.pk}")
+        _seed(cache_utils.player_stats_key(other))
 
         invalidate_player_caches(p)
 
-        assert cache.get(f"player_stats_{other.pk}") == "present"
+        assert cache.get(cache_utils.player_stats_key(other)) == "present"
 
     def test_bumps_leaderboard_generation(self):
         p = PlayerFactory()

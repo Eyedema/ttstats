@@ -4,6 +4,7 @@
 | Site | Why it bypasses | Resolution |
 |---|---|---|
 | `views.LeaderboardView` | Whole-club table, not "matches I played in" | **Scoped.** Highest risk: it feeds the cached payload |
+| `views.PlayerDetailView` aggregates (KAN-172) | The cached figures are the player's whole record, shared by the club; the match list below them stays on `Match.objects` | **Scoped** |
 | `views._get_live_match_for_scorer` (was `_get_live_match_for_scorekeeper`) | `is_live=False` default filter hides the target | **Scoped**; its `LiveScorer` prefetch is filtered by that match (KAN-149) |
 | `views.LiveStateView` | Must return a completed match's redirect | **Scoped** (through `_get_live_match_for_scorer` since KAN-149) |
 | `views.ScheduledMatchConvertView` | Organiser converts a match they don't play in | **Scoped** |
