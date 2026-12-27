@@ -440,6 +440,7 @@ def _results(send):
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
 class TestAwardsBeforeTheResultNotification:
     @pytest.mark.parametrize(
         "path", CONFIRMED_BY, ids=lambda f: f.__name__.removeprefix("_path_")
@@ -474,6 +475,7 @@ class TestAwardsBeforeTheResultNotification:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
 class TestTwoConfirmationsAtOnce:
     """Both handlers see both confirmations; one runs inside the other.
 
@@ -555,6 +557,7 @@ class TestTwoConfirmationsAtOnce:
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
 class TestAFailingAchievementStopsNothing:
     def _confirm_with(self, monkeypatch, checker):
         ada, bob = _member("Ada"), _member("Bob")

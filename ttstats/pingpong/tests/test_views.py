@@ -452,6 +452,7 @@ def _award(match, player, *slugs):
 
 
 @pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
 class TestMatchUnlocks:
     """KAN-181: what a match unlocked, on its page and on Today."""
 
