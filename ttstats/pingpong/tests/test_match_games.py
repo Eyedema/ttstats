@@ -715,6 +715,37 @@ class TestWaysIn:
         ).content.decode()
         assert 'name="start_games"' not in edit
 
+    @pytest.mark.parametrize(
+        "query, first, primary",
+        [("?mode=games", "games", "games"), ("", "create", "live")],
+    )
+    def test_every_way_to_save_is_explained(self, client, query, first, primary):
+        """Layout and visibility: tests/e2e/match-form-actions*.spec.js."""
+        body = client.get(reverse("pingpong:match_add") + query).content.decode()
+        keys = re.findall(r'aria-describedby="action-help-(\w+)"', body)
+        # The first submit button is the one Enter in a field presses.
+        assert keys[0] == first
+        assert {"create", "games", "live"} <= set(keys)
+        for key in keys:
+            assert re.search(rf'<p id="action-help-{key}"[^>]*>\w', body)
+        buttons = re.findall(
+            r'<button type="submit" aria-describedby="action-help-(\w+)".*?</button>',
+            body,
+            re.S,
+        )
+        assert buttons == keys
+        red = [
+            key
+            for key in keys
+            if "bg-primary"
+            in body.split(f'aria-describedby="action-help-{key}"')[1].split(">")[0]
+        ]
+        assert red == [primary]
+        # Icon names reach {% icon %} through a variable, so TestIconSprite
+        # cannot see them; a missing symbol renders an empty box.
+        for icon in re.findall(r'<use href="#(i-[\w-]+)"', body):
+            assert f'id="{icon}"' in body
+
     def test_match_detail_leads_with_it_until_the_match_is_over(self, client, match):
         detail = reverse("pingpong:match_detail", args=[match.pk])
         recorder = reverse("pingpong:match_games", args=[match.pk])

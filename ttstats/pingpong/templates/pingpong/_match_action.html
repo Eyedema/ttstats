@@ -1,0 +1,18 @@
+{% load icon_tags %}
+{% comment %}
+One way to save the new-match form: a button and a line saying what it does.
+Context: key (unique, for ids), label, help, icon. Optional: name (submitted as
+name=1), primary, singles_only, formaction (also skips browser validation),
+testid.
+{% endcomment %}
+<div class="space-y-1.5{% if singles_only %} singles-only{% endif %}">
+    <button type="submit" aria-describedby="action-help-{{ key }}"
+            {% if name %}name="{{ name }}" value="1"{% endif %}
+            {% if formaction %}formaction="{{ formaction }}" formnovalidate{% endif %}
+            {% if testid %}data-testid="{{ testid }}"{% endif %}
+            class="w-full inline-flex items-center justify-center gap-2 rounded-md px-4 py-3 text-sm font-medium transition-colors min-h-[48px] {% if primary %}bg-primary text-primary-foreground hover:bg-primary/90{% else %}border bg-card hover:bg-secondary{% endif %}">
+        {% icon icon css="w-4 h-4 flex-shrink-0" %}
+        {{ label }}
+    </button>
+    <p id="action-help-{{ key }}" class="text-xs md:text-sm text-muted-foreground">{{ help }}</p>
+</div>

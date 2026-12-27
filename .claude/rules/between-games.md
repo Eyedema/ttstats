@@ -4,7 +4,7 @@ paths:
   - "ttstats/pingpong/services.py"
   - "ttstats/pingpong/templates/pingpong/match_games.html"
   - "ttstats/pingpong/templates/pingpong/_games_unsent.html"
-  - "ttstats/pingpong/templates/pingpong/_start_match_button.html"
+  - "ttstats/pingpong/templates/pingpong/_match_action.html"
   - "ttstats/pingpong/static/pingpong/js/match_games*.js"
   - "ttstats/pingpong/tests/test_match_games.py"
   - "tests/js/match_games.test.mjs"
