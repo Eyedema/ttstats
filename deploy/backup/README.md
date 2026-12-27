@@ -18,8 +18,9 @@ them to `logger`), and clean up their temp dir (and the drill's container) in a
 `trap`, on success or failure. Run either with `--help` for flags and exit codes.
 
 **Status:** the scripts are tested (`ttstats/pingpong/tests/test_backup_scripts.py`,
-fake `docker`/`age`/`rclone`/`curl`), but the cron lines are commented out until
-the KAN-117 setup below is done.
+fake `docker`/`age`/`rclone`/`curl`), and the KAN-117 setup below was done on
+2026-12-27: a real backup is on R2, the drill passed, and the main key decrypted a
+backup off the VPS.
 
 ## What lands where
 
@@ -155,13 +156,15 @@ paste in step 3):
       slugs `ttstats-backup` and `ttstats-restore-drill` (host, project id and
       key come from the project's DSN). The monitors need no clicking: each
       run's first check-in upserts its config (schedule, UTC, margin, max
-      runtime) from the script, `MONITOR_*` in the scripts.
+      runtime) from the script, `MONITOR_*` in the scripts. Sentry plans include
+      **one** active cron monitor: beyond that a new monitor is created
+      *disabled* and records nothing, though its check-ins still answer 202.
 - [ ] `deploy/backup/backup.sh --dry-run` -> `dry run OK`.
 - [ ] `deploy/backup/backup.sh` -> `backup OK`; `rclone ls r2:ttstats-backups/ttstats` shows it.
 - [ ] `deploy/backup/restore_drill.sh` -> `drill OK`.
 - [ ] **Decrypt one with the main key, off the VPS** (below) and
       `pg_restore --list` it. A backup nobody can decrypt is not a backup.
-- [ ] Uncomment the two lines in `deploy/cron/ttstats.cron` and re-install the
+- [ ] Install `deploy/cron/ttstats.cron` as the
       crontab (`deploy/cron/README.md`).
 - [ ] After the first night: `journalctl -t ttstats-backup --since yesterday`,
       the Sentry monitor is green; record it on KAN-118.
