@@ -47,20 +47,25 @@ class ScopedChoicesMixin:
 
     Re-binding here is deliberately a `.all()` on the manager rather than a
     stored queryset, so `get_queryset()` runs per request.
+
+    `Location`'s default manager is not club-scoped, hence the explicit
+    `scope_to_active_club`; for `Player` it repeats what the manager did.
     """
 
     scoped_choice_fields = ()
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        from .managers import scope_to_active_club
+
         for name in self.scoped_choice_fields:
             field = self.fields.get(name)
             if field is None:
                 continue
             model = field.queryset.model
-            field.queryset = model._default_manager.all().order_by(
-                *model._meta.ordering or ["pk"]
-            )
+            field.queryset = scope_to_active_club(
+                model._default_manager.all()
+            ).order_by(*model._meta.ordering or ["pk"])
 
 
 class StyledFormMixin:

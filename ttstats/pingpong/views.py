@@ -45,7 +45,7 @@ from ttstats.middleware import get_current_club
 
 from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings
 from .forms import GameForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
-    ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, DEFAULT_TOP_X
+    ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress
 from . import cache_utils
 from .managers import scope_to_active_club
@@ -1165,7 +1165,53 @@ class GameCreateView(LoginRequiredMixin, CreateView):
         return reverse_lazy("pingpong:match_detail", kwargs={"pk": self.match.pk})
 
 
-class MatchCreateView(LoginRequiredMixin, CreateView):
+class LastMatchDefaultsMixin:
+    """Open a match form on the settings of the user's last match (KAN-129)."""
+
+    def last_match_initial(self, *, allow_doubles=True):
+        """Initial values from the newest match the user played, or {}.
+
+        Only for a first render: on a POST a disabled field takes its value
+        from `initial`, and nothing else reads it.
+
+        Someone or somewhere the form no longer offers (another club, left)
+        needs no check here: their option is not rendered, so the field shows
+        its empty choice. A match length is checked, because that field has no
+        empty choice and would silently fall to the shortest.
+        """
+        player = getattr(self.request.user, "player", None)
+        if player is None or self.request.method != "GET":
+            return {}
+        last = (
+            Match.objects.filter(participants__player=player)
+            .prefetch_related(participants_prefetch())
+            .order_by("-date_played", "-pk")
+            .first()
+        )
+        if last is None:
+            return {}
+
+        initial = {
+            "is_double": last.is_double and allow_doubles,
+            "match_type": last.match_type,
+            "location": last.location_id,
+            "player1": player,
+        }
+        if last.best_of in dict(BEST_OF_CHOICES):
+            initial["best_of"] = last.best_of
+
+        side1, side2 = last.sides()
+        mine, theirs = (side1, side2) if player in side1 else (side2, side1)
+        if not last.is_double:
+            initial["player2"] = next(iter(theirs), None)
+        elif allow_doubles:
+            # The form's sides are players 1 and 2 against players 3 and 4.
+            initial["player2"] = next((p for p in mine if p != player), None)
+            initial.update(zip(("player3", "player4"), theirs))
+        return initial
+
+
+class MatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
     """View to create a new match"""
 
     model = Match
@@ -1187,19 +1233,24 @@ class MatchCreateView(LoginRequiredMixin, CreateView):
         return bool(self.request.POST.get("start_games"))
 
     def get_initial(self):
-        """Match length and location from the query string, for the lobby's
-        "Pick opponent instead" (KAN-151). Anything unparseable is ignored."""
-        from .forms import BEST_OF_CHOICES
-
+        """The last match's settings, then the query string over them: match
+        length and location, for the lobby's "Pick opponent instead"
+        (KAN-151). Anything unparseable is ignored. ``live=1`` is on its way
+        to live scoring, which has no doubles."""
         initial = super().get_initial()
+        initial.update(
+            self.last_match_initial(allow_doubles=self.request.GET.get("live") != "1")
+        )
         try:
             best_of = int(self.request.GET.get("best_of", ""))
         except ValueError:
             best_of = None
         if best_of in dict(BEST_OF_CHOICES):
             initial["best_of"] = best_of
-        location = self.request.GET.get("location", "")
-        if location.isdigit():
+        location = self.request.GET.get("location")
+        if location == "":
+            initial["location"] = None
+        elif location and location.isdigit():
             initial["location"] = int(location)
         # The match is starting now: nobody should type a date courtside.
         if self.request.GET.get("mode") == "games":
@@ -2094,7 +2145,7 @@ class EmailResendVerificationView(LoginRequiredMixin, View):
         return redirect("pingpong:dashboard")
 
 
-class ScheduledMatchCreateView(LoginRequiredMixin, CreateView):
+class ScheduledMatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, CreateView):
     """View to schedule a future match"""
 
     model = ScheduledMatch
@@ -2102,9 +2153,15 @@ class ScheduledMatchCreateView(LoginRequiredMixin, CreateView):
     template_name = "pingpong/scheduled_match_form.html"
     success_url = reverse_lazy("pingpong:calendar")
 
+    def get_initial(self):
+        """Last opponent and location. Scheduling is singles only."""
+        last = self.last_match_initial(allow_doubles=False)
+        wanted = ("player1", "player2", "location")
+        return super().get_initial() | {k: v for k, v in last.items() if k in wanted}
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["locations"] = Location.objects.all()
+        context["locations"] = scope_to_active_club(Location.objects.all())
         context["is_staff"] = self.request.user.is_staff
         try:
             context["user_player"] = self.request.user.player

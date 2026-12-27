@@ -159,9 +159,13 @@ class LiveLobbyCancelView(LoginRequiredMixin, View):
         lobby = _host_lobby_or_404(request, pk)
         cancel_lobby(lobby)
         if request.POST.get("pick_opponent"):
-            params = {"best_of": lobby.best_of}
-            if lobby.location_id:
-                params["location"] = lobby.location_id
+            # An empty location is sent too, or the form would fall back to the
+            # last match's; `live` keeps it on singles, as a lobby is.
+            params = {
+                "best_of": lobby.best_of,
+                "location": lobby.location_id or "",
+                "live": 1,
+            }
             return redirect(f"{reverse('pingpong:match_add')}?{urlencode(params)}")
         lobby.refresh_from_db(fields=["status", "match"])
         if lobby.status == LiveLobby.Status.JOINED and lobby.match_id:
