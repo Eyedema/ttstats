@@ -3987,6 +3987,11 @@ def _subscription_from_request(request):
 
     if not endpoint or not p256dh or not auth:
         raise ValueError("Subscription must have an endpoint and both keys")
+    if not push.is_push_endpoint(endpoint):
+        # Logged so that a real browser on a push service we do not know shows
+        # up; cut short and repr'd, since the value is whatever was sent.
+        logger.warning("Refused push endpoint %.80r", endpoint)
+        raise ValueError("Endpoint must be an https URL on a push service")
     return endpoint, p256dh, auth
 
 

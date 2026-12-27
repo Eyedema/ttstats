@@ -25,7 +25,7 @@ with_vapid = override_settings(
 )
 
 SUBSCRIPTION_JSON = {
-    'endpoint': 'https://push.example.com/abc',
+    'endpoint': 'https://fcm.googleapis.com/fcm/send/abc',
     'keys': {'p256dh': 'p256dh-key', 'auth': 'auth-key'},
 }
 
@@ -304,8 +304,8 @@ class TestPushSubscribeView:
 
     @pytest.mark.parametrize('payload', [
         {},
-        {'endpoint': 'https://push.example.com/abc'},
-        {'endpoint': 'https://push.example.com/abc', 'keys': {'p256dh': 'x'}},
+        {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc'},
+        {'endpoint': 'https://fcm.googleapis.com/fcm/send/abc', 'keys': {'p256dh': 'x'}},
         {'keys': {'p256dh': 'x', 'auth': 'y'}},
     ])
     def test_rejects_an_incomplete_subscription(self, client, payload):
@@ -314,6 +314,32 @@ class TestPushSubscribeView:
         response = client.post(
             reverse('pingpong:push_subscribe'),
             data=json.dumps(payload),
+            content_type='application/json',
+        )
+
+        assert response.status_code == 400
+        assert PushSubscription.objects.count() == 0
+
+    @pytest.mark.parametrize('endpoint', [
+        'http://push.example.com/abc',          # plain http: any internal service
+        'https://127.0.0.1/abc',                # IP literal
+        'https://10.0.0.5:8000/abc',
+        'https://[::1]/abc',
+        'https://localhost/abc',
+        'https://redis:6379/',                 # a compose service name
+        'https://push.example.com/abc',         # any other public host
+        'ftp://push.example.com/abc',
+        'not a url',
+        12345,                                  # not even a string
+    ])
+    def test_rejects_an_endpoint_that_is_not_a_push_service(self, client, endpoint):
+        # The server POSTs to this URL later: a user must not be able to
+        # point it at an address of their choosing.
+        logged_in(client)
+
+        response = client.post(
+            reverse('pingpong:push_subscribe'),
+            data=json.dumps({**SUBSCRIPTION_JSON, 'endpoint': endpoint}),
             content_type='application/json',
         )
 
@@ -357,7 +383,7 @@ class TestPushUnsubscribeView:
 
         response = client.post(
             reverse('pingpong:push_unsubscribe'),
-            data=json.dumps({'endpoint': 'https://push.example.com/gone'}),
+            data=json.dumps({'endpoint': 'https://fcm.googleapis.com/fcm/send/gone'}),
             content_type='application/json',
         )
 
@@ -368,13 +394,13 @@ class TestPushUnsubscribeView:
         logged_in(client)
         other = PlayerFactory(with_user=True)
         PushSubscription.objects.create(
-            user=other.user, endpoint='https://push.example.com/other',
+            user=other.user, endpoint='https://fcm.googleapis.com/fcm/send/other',
             p256dh='k', auth='a',
         )
 
         client.post(
             reverse('pingpong:push_unsubscribe'),
-            data=json.dumps({'endpoint': 'https://push.example.com/other'}),
+            data=json.dumps({'endpoint': 'https://fcm.googleapis.com/fcm/send/other'}),
             content_type='application/json',
         )
 

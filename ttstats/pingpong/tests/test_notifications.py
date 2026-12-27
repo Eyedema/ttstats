@@ -48,7 +48,7 @@ def verified_player(name):
 def subscribe(player, endpoint=None):
     return PushSubscription.objects.create(
         user=player.user,
-        endpoint=endpoint or f'https://push.example.com/{player.pk}',
+        endpoint=endpoint or f'https://fcm.googleapis.com/fcm/send/{player.pk}',
         p256dh='p256dh-key',
         auth='auth-key',
     )
