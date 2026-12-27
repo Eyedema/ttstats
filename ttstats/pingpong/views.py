@@ -51,7 +51,7 @@ from . import cache_utils
 from .managers import scope_to_active_club
 from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, format_side_label, NotificationKind, NotificationPreference, PushSubscription
 from .emails import send_scheduled_match_email, send_passkey_deleted_email
-from .services import create_live_match, set_match_sides, set_scheduled_match_sides
+from .services import confirm_as_participant, confirm_finisher, create_live_match, set_match_sides, set_scheduled_match_sides
 
 try:
     from django_otp_webauthn.models import WebAuthnCredential
@@ -1920,22 +1920,23 @@ class PlayerRegistrationView(CreateView):
 
 @login_required
 def match_confirm(request, pk):
-    """Allow a player to confirm a match"""
+    """Allow a player to confirm a match.
+
+    Only a POST confirms: a GET has no CSRF check, so a link or an <img> on
+    any page could otherwise agree to a result on the viewer's behalf. A GET
+    (the live scoreboard's hand-off, an old bookmark) goes to the match page,
+    whose Confirm button posts here.
+    """
     match = get_object_or_404(Match, pk=pk)
+    if request.method != "POST":
+        return redirect("pingpong:match_detail", pk=pk)
 
     try:
         user_player = Player.objects.get(user=request.user)
 
-        # Verify the player belongs to one of the two teams
-        if not match.participants.filter(player=user_player).exists():
+        if not confirm_as_participant(match, user_player):
             messages.error(request, "You are not a player in this match.")
             return redirect("pingpong:match_detail", pk=pk)
-
-        # Create confirmations (does not duplicate existing ones)
-        MatchConfirmation.objects.get_or_create(
-            match=match,
-            player=user_player
-        )
 
         messages.success(request, "You have confirmed this match!")
     except Player.DoesNotExist:
@@ -3316,6 +3317,8 @@ def _apply_op(match: Match, caller: _LiveCaller, op: dict) -> JsonResponse:
     )
     if not result.applied:
         return _op_error(match, caller, op.get("seq"), result.error, result.status)
+    if result.redirect_url:
+        confirm_finisher(match, caller.player)
     return JsonResponse(
         _scoreboard_payload(match, caller=caller, redirect_url=result.redirect_url)
     )
@@ -3866,6 +3869,8 @@ class LiveSyncView(LoginRequiredMixin, View):
             if not result.applied:
                 rejected = {"seq": op["seq"], "error": result.error}
                 break
+            if result.redirect_url:
+                confirm_finisher(match, caller.player)
 
         payload = _scoreboard_payload(
             match, caller=caller, redirect_url=_completion_redirect(match)

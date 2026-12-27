@@ -465,9 +465,9 @@ class TestBetweenGamesIntegration:
             base = resp.json()
         assert base["finished"] is True
 
-        # 3. The recorder is taken to confirm; the opponent confirms from theirs.
-        assert base["redirect_url"] == reverse("pingpong:match_confirm", args=[match.pk])
-        client.post(base["redirect_url"])
+        # 3. Finishing confirmed the recorder; the opponent confirms from theirs.
+        assert base["redirect_url"] == reverse("pingpong:match_detail", args=[match.pk])
+        assert match.confirmations.filter(pk=ann.pk).exists()
         match.refresh_from_db()
         assert match.winner_side == Side.ONE and not match.is_confirmed
         _login(bob.user).post(reverse("pingpong:match_confirm", args=[match.pk]))
