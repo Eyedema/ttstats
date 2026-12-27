@@ -7,6 +7,7 @@ paths:
   - "ttstats/pingpong/forms.py"
   - "ttstats/pingpong/player_hues.py"
   - "ttstats/pingpong/context_processors.py"
+  - "ttstats/pingpong/error_views.py"
   - "tailwind.config.js"
   - "tests/e2e/**"
   - "scripts/perf.mjs"
@@ -182,6 +183,24 @@ tap that never registered.
   `pointer-events:none` is load-bearing (it sits over the header controls).
   `pageshow`/`pagehide` clear it for bfcache.
 - `GZipMiddleware` sits directly below WhiteNoise so static hits never reach it.
+
+## Error pages (KAN-183)
+
+`404.html`, `403.html`, `403_csrf.html` and `500.html` share
+`pingpong/_error_base.html`; views in `pingpong/error_views.py`, wired by
+`handler403/404/500` (`urls.py`) and `CSRF_FAILURE_VIEW` (`base.py`).
+
+- **Rendered without a request**, and never extending `base.html`: no user,
+  query, session, CSRF token, script or identity meta. The 500 may run with the
+  database and Redis down.
+- **No `{% static %}`**: the view passes `stylesheet_url`, "" if the manifest
+  can't name it, and the inline styles then carry the page.
+- The 404 never says whether the thing exists, and no page shows the
+  exception's message.
+- "Reload the page" is a GET of the checked same-origin Referer, not of the
+  POST's URL (often a blank 405); a 500 after a POST does the same.
+- With `DEBUG=True` (dev, e2e) Django keeps its own 404 and 500: test those in
+  `test_error_pages.py`. `error-pages*.spec.js` covers the expired form.
 
 ## Motion and materials
 

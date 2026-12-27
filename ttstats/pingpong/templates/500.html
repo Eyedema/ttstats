@@ -1,0 +1,10 @@
+{% extends "pingpong/_error_base.html" %}
+{% block title %}Something broke{% endblock %}
+{% block heading %}Something broke on our side{% endblock %}
+{% block message %}It has been reported. Give it a moment, then try again.{% endblock %}
+{% block actions %}
+{% if can_retry %}
+<a href="{{ retry_url }}" class="btn-paddle">Try again</a>
+{% endif %}
+<a href="{% url 'pingpong:dashboard' %}" class="{% if can_retry %}btn-ghost{% else %}btn-paddle{% endif %}">Today</a>
+{% endblock %}
