@@ -38,10 +38,9 @@ async function open(page, options) {
   return match;
 }
 
-/** The confirmation confirms and shows the match. (Its URL stays on /confirm/
- *  here: applyProdCSP's route follows the redirect itself.) */
+/** Finishing confirms whoever finished, and shows them the match. */
 async function expectResult(page, pk) {
-  await page.waitForURL(new RegExp(`/pingpong/match(es)?/${pk}/(confirm/)?$`));
+  await page.waitForURL(new RegExp(`/pingpong/matches/${pk}/$`));
   await expect(page.getByText('You have agreed to this.')).toBeVisible();
 }
 

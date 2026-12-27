@@ -62,7 +62,7 @@
   // Never fetched early, whatever the markup says. Matched on the pathname.
   var DENY = [
     /\/live\//,          // scoring: every GET under it belongs to a live flow
-    /\/confirm\/?$/,     // match_confirm writes on GET
+    /\/confirm\/?$/,     // match_confirm: a redirect on GET, a write on POST
     /\/join\//,          // club invites: join/<token>
     /logout/,
     /\/admin\//,

@@ -15,7 +15,12 @@ paths:
 - `ScheduledMatchConvertView.form_valid()` sets `match.championship` when
   converting a championship scheduled match.
 - `check_completion()` moves to `completed` when all scheduled matches are
-  converted and confirmed.
+  converted, won and confirmed. The winner is checked on its own: a match
+  nobody verified plays in counts as confirmed before it is played. **Two
+  callers, both needed**: the `MatchConfirmation` post_save, and
+  `handle_match_completion` for a match confirmed as it finishes (the
+  auto-confirm `bulk_create`, or no verified player at all), which fires no
+  confirmation signal.
 - **Starting is claimed with a conditional `.update()`** (registration ->
   scheduled) inside one transaction with `generate_schedule()`; a failed
   schedule rolls the claim back. Never decide on the in-memory status: a

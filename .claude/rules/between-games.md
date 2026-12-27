@@ -41,8 +41,10 @@ shaped this way: `docs/decisions/between-games.md`.
 - **A finished match answers 200 with `finished: true`, never a redirect.** A
   redirect strands the phone's record. It carries no identity header, so the
   worker does not store it.
-- `match_confirm` confirms on GET: redirect there only the participant whose
-  own Finish this is. Everyone else goes to match detail.
+- **A Finish confirms its sender inside that POST** (`services.confirm_finisher`,
+  shared with live scoring), if they play in the match; a repeated Finish with
+  the same list does too. Everyone then goes to match detail: a GET of
+  `match_confirm` writes nothing.
 - `game_add` takes the same row lock: without it a match can complete twice.
 
 ## Phone (`match_games.js`, pure; `match_games_page.js`, DOM)

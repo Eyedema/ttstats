@@ -17,7 +17,6 @@ const Notice = require(file('match_games_notice.js'));
 
 const KEY = MatchGames.storageKey(1, 7);
 const DETAIL = '/pingpong/matches/1/';
-const CONFIRM = '/pingpong/matches/1/confirm/';
 const A = [11, 5];
 const B = [7, 11];
 
@@ -58,7 +57,7 @@ class FakeSync {
     this.requests.push(clone(req));
     const repeat = same(req.games, this.games);
     if (this.finished) {
-      if (req.finish && repeat) return { status: 200, body: this.state({ redirect_url: CONFIRM }) };
+      if (req.finish && repeat) return { status: 200, body: this.state() };
       return { status: 409, body: this.state({ error: 'finished' }) };
     }
     if (repeat && !req.finish) return { status: 200, body: this.state() };
@@ -74,7 +73,7 @@ class FakeSync {
       this.finished = true;
       this.finishes += 1;
     }
-    return { status: 200, body: this.state(req.finish ? { redirect_url: CONFIRM } : {}) };
+    return { status: 200, body: this.state() };
   }
 }
 
@@ -311,7 +310,7 @@ describe('the deciding game is held', () => {
     assert.equal(p.record().pending, true);
     await p.clock.advance(1);
     assert.equal(server.finishes, 1);
-    assert.deepEqual(p.events, [['completed', CONFIRM]]);
+    assert.deepEqual(p.events, [['completed', DETAIL]]);
     assert.equal(p.storage.getItem(KEY), null);
 
     const other = new FakeSync();
@@ -515,7 +514,7 @@ describe('the deciding game is held', () => {
       p.session.setCorrecting(false);
       await p.clock.advance(5000);
       assert.equal(server.finishes, 1);
-      assert.deepEqual(p.events, [['completed', CONFIRM]]);
+      assert.deepEqual(p.events, [['completed', DETAIL]]);
     });
   });
 
@@ -540,7 +539,7 @@ describe('the deciding game is held', () => {
     await p.clock.advance(0);
     p.online = false;
     const again = await settled(server, { storage: p.storage });
-    assert.deepEqual(again.events, [['completed', CONFIRM]]);
+    assert.deepEqual(again.events, [['completed', DETAIL]]);
     assert.equal(server.finishes, 1);
     assert.equal(again.storage.getItem(KEY), null);
   });
@@ -808,7 +807,7 @@ describe('finished elsewhere', () => {
     p.session.finish();
     server.write(list(A, A, A));
     const again = await settled(server, { storage: p.storage });
-    assert.deepEqual(again.events, [['completed', CONFIRM]]);
+    assert.deepEqual(again.events, [['completed', DETAIL]]);
   });
 });
 
