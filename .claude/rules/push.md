@@ -52,6 +52,9 @@ raises). `notifications.py` is the vocabulary (what each event says, to whom).
   with no field, because without the field it could not be muted.
 - **`Match.result_notified_at` makes the result push exactly-once**
   (conditional `.update()` claim). Never set it by hand.
+- The result push names the recipient's own achievements last ("... Unlocked:
+  First Blood and 2 more."): a lock screen cuts the end. No kind of its own,
+  which would be a second buzz for the same match.
 - **Everything the worker caches, and the offline e2e rules**, live in
   `offline.md` (KAN-82 scoreboard, KAN-131 snapshots).
 - **`push.js` is plain JS and fails closed**: every `[data-push-state]` block

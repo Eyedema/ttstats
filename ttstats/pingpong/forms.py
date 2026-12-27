@@ -10,7 +10,7 @@ from .models import Club, Game, Location, Match, Player, ScheduledMatch, Champio
 BEST_OF_CHOICES = [(n, f"Best of {n}") for n in (1, 3, 5, 7, 9)]
 
 
-def _best_of_field():
+def _best_of_field(help_text="Number of games to play"):
     """Match length, validated against the options actually offered.
 
     Match.best_of is a plain IntegerField, so the five <option> tags the
@@ -23,7 +23,7 @@ def _best_of_field():
         coerce=int,
         initial=5,
         label="Best Of",
-        help_text="Number of games to play",
+        help_text=help_text,
     )
 
 # One class name instead of four hand-pasted Tailwind strings. The styling
@@ -99,7 +99,7 @@ class StyledFormMixin:
             location.empty_label = "No location specified"
 
 
-def _player_field(number, required):
+def _player_field(required):
     """One of the four player slots.
 
     `empty_label` and the `player-select` hook used to be hand-written into
@@ -112,7 +112,7 @@ def _player_field(number, required):
     return forms.ModelChoiceField(
         queryset=Player.objects.all(),
         required=required,
-        empty_label=f"Select Player {number}...",
+        empty_label="Choose a player...",
         widget=forms.Select(attrs={"class": "player-select"}),
     )
 
@@ -120,7 +120,7 @@ def _player_field(number, required):
 class MatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     scoped_choice_fields = ("player1", "player2", "player3", "player4", "location")
 
-    best_of = _best_of_field()
+    best_of = _best_of_field(help_text="")
     # The datetime-local control posts back in this shape too.
     date_played = forms.DateTimeField(
         input_formats=['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'],
@@ -128,13 +128,12 @@ class MatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
             attrs={'type': 'datetime-local'}, format='%Y-%m-%dT%H:%M'
         ),
         label='Date & Time',
-        help_text='When the match was played',
     )
-    player1 = _player_field(1, required=True)
-    player2 = _player_field(2, required=True)
+    player1 = _player_field(required=True)
+    player2 = _player_field(required=True)
     # Doubles only; the template hides these for singles.
-    player3 = _player_field(3, required=False)
-    player4 = _player_field(4, required=False)
+    player3 = _player_field(required=False)
+    player4 = _player_field(required=False)
     class Meta:
         model = Match
         fields = ['is_double', 'date_played', 'location', 'match_type', 'best_of', 'notes']
@@ -143,17 +142,10 @@ class MatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
             'match_type': 'Match Type',
             'best_of': 'Best Of',
         }
-        help_texts = {
-            'date_played': 'When the match was played',
-            'match_type': 'Type of match',
-            'best_of': 'Number of games to play',
-            'location': 'Where the match took place',
-            'notes': 'Additional observations or comments',
-        }
         widgets = {
             'is_double': forms.Select(choices=[
-                (False, 'Single'),
-                (True, 'Double'),
+                (False, 'Singles'),
+                (True, 'Doubles'),
             ]),
             # format= matters: without it Django renders the datetime in a
             # shape <input type="datetime-local"> refuses, and the field comes
@@ -203,6 +195,7 @@ class MatchEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Match
         fields = ['location', 'notes']
+        widgets = {'notes': forms.Textarea(attrs={'rows': 3})}
 
 
 class GameForm(StyledFormMixin, forms.ModelForm):
@@ -341,10 +334,10 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     scoped_choice_fields = ("player1", "player2", "player3", "player4", "location")
 
     best_of = _best_of_field()
-    player1 = _player_field(1, required=True)
-    player2 = _player_field(2, required=True)
-    player3 = _player_field(3, required=False)
-    player4 = _player_field(4, required=False)
+    player1 = _player_field(required=True)
+    player2 = _player_field(required=True)
+    player3 = _player_field(required=False)
+    player4 = _player_field(required=False)
 
     class Meta:
         model = Match
@@ -691,6 +684,26 @@ class LeaderboardScopeForm(StyledFormMixin, forms.Form):
             for s in seasons
         ] + [(all_time_value, "All-time")]
         self.fields["format"].choices = RatingFormat.choices
+
+
+class HeadToHeadForm(ScopedChoicesMixin, StyledFormMixin, forms.Form):
+    """Which two players the head-to-head page compares (KAN-176).
+
+    Renders the GET form only; the view reads the ids itself, because a link
+    with an unknown player is a 404, not a form error. Neither is required:
+    the page answers a missing or repeated player in words.
+    """
+
+    scoped_choice_fields = ("player1", "player2")
+
+    player1 = forms.ModelChoiceField(
+        Player.objects.none(), label="First player", required=False,
+        empty_label="Choose a player",
+    )
+    player2 = forms.ModelChoiceField(
+        Player.objects.none(), label="Second player", required=False,
+        empty_label="Choose a player",
+    )
 
 
 class LiveLobbyForm(forms.Form):

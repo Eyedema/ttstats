@@ -1,5 +1,4 @@
 """Tests for Redis cache functionality."""
-import json
 
 import pytest
 from django.core.cache import cache
@@ -539,13 +538,12 @@ def _h2h(user, p1, p2):
 def _sides(ctx):
     """Every per-player figure on the page, as (player1's, player2's)."""
     names = (
-        "match_wins", "game_wins", "match_win_rate", "game_win_rate", "dominant",
-        "max_margin", "recent_wins", "win_pct", "rating", "rd",
+        "match_wins", "game_wins", "close_wins", "biggest_win", "avg_score",
+        "win_pct", "rating", "rd",
     )
     one, two = (
         {name: ctx[f"{side}_{name}"] for name in names} for side in ("player1", "player2")
     )
-    one["avg_score"], two["avg_score"] = ctx["avg_p1_score"], ctx["avg_p2_score"]
     one["player"], two["player"] = ctx["player1"], ctx["player2"]
     return one, two
 
@@ -635,10 +633,10 @@ class TestHeadToHeadIsNotSharedBetweenViewers:
         assert a_left == a_right
         assert b_left == b_right
         assert (a_left["match_wins"], b_left["match_wins"]) == (2, 1)
-        assert (a_left["max_margin"], b_left["max_margin"]) == (6, 3)
+        assert (a_left["biggest_win"], b_left["biggest_win"]) == ((11, 5), (11, 8))
         assert a_left["win_pct"] != b_left["win_pct"]
         # The charts and the match table are drawn from player 1's side too.
-        assert [m["margin"] for m in json.loads(ctx["match_margins_json"])] == [-3, -3, 3]
+        assert ctx["chart_data"]["games"] == [(5, 11)] * 6 + [(11, 8)] * 3
         assert [m.player1_won for m in ctx["matches"]] == [True, False, False]
 
     def test_confirming_a_match_refreshes_both_orders(self, pair):

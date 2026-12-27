@@ -273,7 +273,7 @@ function optionValue(html, select, label) {
 function matchForm(html, token, { bestOf, opponent }) {
   return {
     csrfmiddlewaretoken: token,
-    player1: optionValue(html, 'player1', 'E2E Player'),
+    // No player1: a member is always player 1 and the form doesn't send it.
     player2: optionValue(html, 'player2', opponent),
     player3: '',
     player4: '',
@@ -371,6 +371,7 @@ async function syncFromAnotherDevice(page, pk, ops) {
 }
 
 module.exports = {
+  csrfFrom,
   releaseProdCSP,
   seededRandom,
   goOffline,

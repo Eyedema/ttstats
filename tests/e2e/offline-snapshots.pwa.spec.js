@@ -232,6 +232,34 @@ test.describe('offline snapshots', () => {
     expect(csp).toBe(PROD_CSP);
   });
 
+  test('head to head: the default page and a chosen pair each reopen as themselves', async ({ page, net }) => {
+    const base = '/pingpong/head-to-head/';
+    await login(page, net, READER);
+    await page.goto(net.origin + base);
+    const ids = await page.locator('main select[name="player1"] option').evaluateAll((options) =>
+      Object.fromEntries(options.map((o) => [o.textContent.trim(), o.value])));
+    const chosen = `${base}?player1=${ids['E2E Reader Rival']}&player2=${ids['E2E Reader B']}`;
+    const swapped = `${base}?player1=${ids['E2E Reader B']}&player2=${ids['E2E Reader Rival']}`;
+    const since = Date.now();
+    for (const path of [base, chosen]) await visit(page, net, path);
+
+    net.setMode('offline');
+    const names = page.getByTestId('h2h-score').locator('a[href*="/players/"]');
+    // The chosen pair was saved last, so a key without the query would show it here.
+    for (const [path, pair] of [
+      [base, ['E2E Reader', 'E2E Reader Off']],
+      [chosen, ['E2E Reader Rival', 'E2E Reader B']],
+      [base, ['E2E Reader', 'E2E Reader Off']],
+    ]) {
+      await page.goto(net.origin + path);
+      await expectSnapshot(page, since);
+      await expect(names).toHaveText(pair);
+    }
+    // Never opened, so no copy: the offline page, not the other order.
+    await page.goto(net.origin + swapped);
+    await expectOfflinePage(page);
+  });
+
   test('a page the server did not opt in is never served; one it did is', async ({ page, net }) => {
     await login(page, net, READER);
     await visit(page, net, '/pingpong/');
@@ -424,7 +452,6 @@ test.describe('whose copies (the data-leak boundary)', () => {
     const resp = await page.request.post(net.origin + '/pingpong/matches/add/', {
       form: {
         csrfmiddlewaretoken: token,
-        player1: option('player1', 'E2E Reader'),
         player2: option('player2', 'E2E Reader B'),
         player3: '', player4: '', is_double: 'False',
         date_played: '2024-01-06T12:00', location: '', match_type: 'casual',

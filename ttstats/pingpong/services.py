@@ -31,8 +31,15 @@ def confirm_as_participant(match, player) -> bool:
     """Record ``player``'s agreement with the result; False if not in the match."""
     if not match.participants.filter(player=player).exists():
         return False
-    # get_or_create: confirming twice is a no-op, never a second row.
-    MatchConfirmation.objects.get_or_create(match=match, player=player)
+    with transaction.atomic():
+        # Two people confirming at the same moment: without the lock neither
+        # transaction sees the other's row, so neither finds the match
+        # confirmed and it stays unconfirmed. Taken before the insert, whose
+        # foreign keys lock rows the ratings step needs. all_objects, keyed on
+        # a match the caller already authorized.
+        Match.all_objects.select_for_update().get(pk=match.pk)
+        # get_or_create: confirming twice is a no-op, never a second row.
+        MatchConfirmation.objects.get_or_create(match=match, player=player)
     return True
 
 

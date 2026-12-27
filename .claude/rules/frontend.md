@@ -59,10 +59,11 @@ page has its own `size`, `level`, `note` or `text`.
 | --- | --- | --- |
 | `_player_tile.html` | `player`, [`size="lg"`] | The hue square with an initial: list row, or page header with `lg`. Decoration, so print the name beside it (`player_link`). `None` gives "?". |
 | `_section.html` | `title`, [`level`=2, `link_url`, `link_label`] | Every section heading. The content follows as a sibling. |
-| `_match_row.html` | `match`, [`pov`, `date_format`="D d"] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
+| `_match_row.html` | `match`, [`pov`, `date_format`="D d", `partner`] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
-| `_achievement_badge.html` | `achievement`, [`earned`, `progress`] | Icon, name, tier, earned or "6 of 10". |
+| `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
+| `_versus.html` | `player1`, `player2`, `rows` (label, one, two, [notes]) | Two players' figures as a table, player 1 left. Swapping the players mirrors it. |
 
 - **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
   participants; then a row costs no query. `pov` is deliberately not called
@@ -109,8 +110,19 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 - **Rivalries are ordered by recency, not volume**, and count confirmed matches only.
 - **Leaderboard weekly movement is derived in both cache paths** via
   `_presentation_context()`, so hit, miss and htmx fragment agree.
+- **"Unlocked" on match detail is absent, not empty**, and Today's "You
+  unlocked ..." is only on the "Play again" card (`match_unlocks`, KAN-181).
 - **Match detail resolves the viewer's position once**, in `_viewer_context`
   (and the rating scope its figures are in).
+- **Head to head opens on your latest singles opponent** (KAN-176;
+  `views.recent_opponents`, shared with Today's rivalries), rendered at the
+  plain URL, never by redirect: a redirect is not saved offline. Someone
+  outside the pair may not see its matches, so it never says two others have
+  not played.
+- **The player page prints no figure twice.** All-time singles leads (doubles
+  for a doubles-only player); `_rating_lists` holds the others. The form strip
+  is the whole record, so it never links to a match. "Closest next" takes only
+  achievements that count up, never a best-ever figure like a win streak.
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
   format through a rendered `LeaderboardScopeForm` with
   `hx-trigger="change, submit"` (no `from:` selector to break).
@@ -153,13 +165,29 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   {"class": ...})` drops `field-input`.
 - Choice lists live in forms.py (`BEST_OF_CHOICES`).
 - **The new-match and schedule forms open on the last match's settings**
-  (`LastMatchDefaultsMixin`, KAN-129); the query string wins. `?live=1` never
-  opens on doubles. Players 3 and 4 are disabled while hidden: a singles match
+  (`LastMatchDefaultsMixin`, KAN-129); the query string wins (`best_of`,
+  `location`, `player2` = the opponent). `?live=1` and `?player2=` never open
+  on doubles. Players 3 and 4 are disabled while hidden: a singles match
   that sends them is refused. `match-defaults.spec.js`.
 - **Each way to save the new-match form is a `_match_action.html`** (button plus
   a line saying what it does), in a grid: in one row they overflowed the card
-  to the left, which no `scrollWidth` check sees. The first one is what Enter
-  presses; live ones are `singles_only`. `match-form-actions*.spec.js`.
+  to the left, which no `scrollWidth` check sees. The way chosen on Play
+  (`main_action`: `?mode=games`, `?live=1`, else "Create match") comes first,
+  is the red one and is what Enter presses; live ones are `singles_only`, and
+  disabled while hidden. `match-form-actions*.spec.js`.
+- **`match_form.html` folds date, type, location and notes into `<details>`**
+  behind one summary line (KAN-178, `MatchFormLayoutMixin`). A browser cannot
+  focus a field in closed `<details>`, so it blocks the save in silence. Three
+  things prevent that; copy all three when folding a required field:
+  the server renders it open on an error inside or a missing date; the form is
+  `novalidate` as rendered, so without JavaScript the server answers; the
+  script turns validation back on and opens the section on the submit button's
+  click (not on `invalid`, which htmx also fires on every change).
+  The script and `_details_summary` write the same line: change both.
+- **Player 1 is text for a regular member.** The field stays in the form,
+  `disabled`, which is what makes Django ignore a posted one. Editing never
+  changes who played: `MatchUpdateView` drops the player fields and `is_double`.
+  `test_match_form.py`, `match-form*.spec.js`.
 - **Live validation is `MatchValidateView`**, which binds the real form and
   renders `_form_errors.html`. Never re-implement rules in JS.
 - Filter "still unfilled" errors on the `required` **error code**, not message text.
@@ -167,7 +195,8 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 ## Templates
 
 - `MatchParticipant.player` is `on_delete=CASCADE`; a raw `{% url %}` on an empty
-  side raises `NoReverseMatch` and 500s the page for everyone. Hence `player_link`.
+  side raises `NoReverseMatch` and 500s the page for everyone. Hence `player_link`,
+  or `{% player_url player "achievements" as url %}` ("" if gone) for a whole row.
 - **Flash auto-dismiss keys on `[data-flash]`, not `[role="alert"]`.** A new
   flash partial must set it.
 - `[x-cloak]` is declared in `app.css` (and inlined in `base.html`). Every

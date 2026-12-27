@@ -15,14 +15,15 @@ a win nobody has confirmed yet is not green.
 `py-2.5 -mb-0.5 pb-3`: the last 2px overlap the next row, a 44px target in a
 42px rhythm.
 
-Context: `match`. Optional: `pov` (a Player), `date_format` (default "D d").
+Context: `match`. Optional: `pov` (a Player), `date_format` (default "D d"),
+`partner` (a Player, with `pov`: "with Bob" under the opponents in doubles).
 {% endcomment %}
 {% with side=pov|side_in:match %}
 <a href="{% url 'pingpong:match_detail' match.pk %}" class="-mb-0.5 flex items-center gap-3 py-2.5 pb-3" data-match-row>
   <span class="n w-14 flex-none text-[12px] font-semibold text-muted-foreground">{% if date_format %}{{ match.date_played|date:date_format }}{% else %}{{ match.date_played|date:"D d" }}{% endif %}</span>
   {% if side %}
   <span class="{% if side == 1 %}{{ match.cached_player2|hue }}{% else %}{{ match.cached_player1|hue }}{% endif %} hue-bar w-1"></span>
-  <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">vs {% if side == 1 %}{{ match.cached_side2_label }}{% else %}{{ match.cached_side1_label }}{% endif %}</span>
+  <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">vs {% if side == 1 %}{{ match.cached_side2_label }}{% else %}{{ match.cached_side1_label }}{% endif %}{% if partner %}<span class="block truncate text-[12px] text-muted-foreground">with {{ partner.name }}</span>{% endif %}</span>
   <span class="n text-[15px]">{% if side == 1 %}{{ match.team1_score }}–{{ match.team2_score }}{% else %}{{ match.team2_score }}–{{ match.team1_score }}{% endif %}</span>
   <span class="flex-none text-[10px] font-extrabold uppercase tracking-[0.12em] {% if not match.winner_side %}text-muted-foreground">Unfinished{% elif match.winner_side != side %}text-paddle">Lost{% elif match.is_confirmed %}text-confirmed">Won{% else %}">Won{% endif %}</span>
   {% else %}

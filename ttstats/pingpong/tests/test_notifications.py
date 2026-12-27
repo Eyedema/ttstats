@@ -19,8 +19,8 @@ from django.test import override_settings
 
 from pingpong import notifications, ratings
 from pingpong.models import (
-    Match, NotificationKind, NotificationPreference, PlayerRating, PushSubscription,
-    RatingChange,
+    Achievement, Match, NotificationKind, NotificationPreference, PlayerAchievement,
+    PlayerRating, PushSubscription, RatingChange,
 )
 from pingpong.rating_pipeline import RatingScope
 
@@ -137,6 +137,7 @@ class TestNotifyMatchResult:
     def test_body_carries_the_rating_delta(self):
         p1, p2 = verified_player('Ada'), verified_player('Bob')
         match = confirmed_singles(p1, p2)
+        PlayerAchievement.objects.all().delete()
 
         with patch('pingpong.push.send_to_user', return_value=1) as send:
             notifications.notify_match_result(match)
@@ -184,6 +185,7 @@ class TestNotifyMatchResult:
         # NULL Glicko columns = the projection was skipped for this player.
         p1, p2 = verified_player('Ada'), verified_player('Bob')
         match = confirmed_singles(p1, p2)
+        PlayerAchievement.objects.all().delete()
         RatingChange.objects.filter(match=match, player=p1).update(
             glicko_old_rating=None, glicko_new_rating=None, glicko_change=None
         )
@@ -204,6 +206,63 @@ class TestNotifyMatchResult:
 
         assert reached == set()
         assert not send.called
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("seeded_achievements")
+class TestUnlockedInTheResult:
+    """KAN-181: the result push also names what this match earned you."""
+
+    def _bodies(self, awards):
+        """{'Ada': body, 'Bob': body} for {name: [achievement slugs]}."""
+        players = {name: verified_player(name) for name in ('Ada', 'Bob')}
+        match = confirmed_singles(players['Ada'], players['Bob'])
+        PlayerAchievement.objects.all().delete()
+        for name, slugs in awards.items():
+            for slug in slugs:
+                PlayerAchievement.objects.create(
+                    player=players[name], match=match,
+                    achievement=Achievement.objects.get(slug=slug),
+                )
+        with patch('pingpong.push.send_to_user', return_value=1) as send:
+            notifications.notify_match_result(match)
+        assert send.call_count == 2
+        return {name: body_for(send, p) for name, p in players.items()}
+
+    @pytest.mark.parametrize('slugs, ending', [
+        (['first_blood'], 'Unlocked: First Blood.'),
+        (['win_streak_bronze'], 'Unlocked: Win Streak (Bronze).'),
+        # Two tiers of one group at once are one achievement: the highest.
+        (['win_streak_bronze', 'win_streak_silver'], 'Unlocked: Win Streak (Silver).'),
+        (['matches_won_bronze', 'win_streak_silver'],
+         'Unlocked: Win Streak (Silver) and 1 more.'),
+        (['peak_performer', 'giant_slayer_bronze', 'giant_slayer_gold', 'iron_wall'],
+         'Unlocked: Giant Slayer (Gold) and 2 more.'),
+        # A first win happens once: it is the one named, whatever came with it.
+        (['comeback_king', 'giant_slayer_gold', 'first_blood'],
+         'Unlocked: First Blood and 2 more.'),
+    ])
+    def test_wording(self, slugs, ending):
+        body = self._bodies({'Ada': slugs})['Ada']
+        assert body.startswith('You won 2-0. Rating ')  # cut on a lock screen: result first
+        assert body.endswith(f'). {ending}')
+
+    def test_each_person_hears_only_about_their_own(self):
+        bodies = self._bodies({'Ada': ['first_blood'], 'Bob': ['perfect_game']})
+        assert bodies['Ada'].endswith('Unlocked: First Blood.')
+        assert bodies['Bob'].endswith('Unlocked: Perfect Game.')
+
+    def test_nothing_earned_leaves_the_message_as_it_was(self):
+        for body in self._bodies({}).values():
+            assert 'Unlocked' not in body and body.endswith(').')
+
+    def test_a_failed_read_still_sends_the_result(self):
+        match = confirmed_singles(verified_player('Ada'), verified_player('Bob'))
+        with patch('pingpong.push.send_to_user', return_value=1) as send, \
+                patch('pingpong.notifications.match_unlocks', side_effect=RuntimeError):
+            reached = notifications.notify_match_result(match)
+        assert len(reached) == 2
+        assert all('Unlocked' not in c.kwargs['body'] for c in send.call_args_list)
 
 
 def _rated(player, glicko_rating, **kwargs):

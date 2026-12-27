@@ -1,704 +1,231 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
-{% load player_tags rating_tags %}
+{% load static icon_tags player_tags %}
 
-{% block title %}{{ player }} - Table Tennis Tracker{% endblock %}
-{% block nav_title %}{{ player.name }}{% endblock %}
+{% block title %}{{ player.name }} - TTStats{% endblock %}
+{% block nav_title %}Player{% endblock %}
+
+{% comment %}
+The player page (KAN-174): who, how good, how it is going, and what to do.
+
+No figure is printed twice. The rating at the top is all-time singles (all-time
+doubles for a doubles-only player), so the list below holds the others, and the
+chart, which draws the same series, only names a peak that is not that rating.
+
+Everything reads without JavaScript except the chart.
+{% endcomment %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% url 'pingpong:player_list' %}"
-            class="inline-flex items-center gap-2 text-sm font-medium hover:underline min-h-[44px]">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Players
-        </a>
-    </div>
+<div class="mx-auto max-w-3xl space-y-6">
+  <div>
+    <a href="{% url 'pingpong:player_list' %}" class="mb-3 inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+      {% icon "arrow-left" size="sm" %}
+      Everyone
+    </a>
 
-    <!-- Player Header Card -->
-    <div class="rounded-lg border bg-gradient-to-r from-primary to-primary/90 text-primary-foreground overflow-hidden">
-        <div class="p-4 md:p-6">
-            <div class="flex flex-col md:flex-row items-center md:items-start gap-4 md:gap-6">
-                <!-- Avatar -->
-                <div class="w-20 h-20 md:w-24 md:h-24 rounded-full bg-bone/20 flex items-center justify-center ring-4 ring-bone/30 flex-shrink-0">
-                    <span class="text-3xl md:text-4xl font-bold">{{ player.name|slice:":1"|upper }}</span>
-                </div>
-
-                <!-- Player Info -->
-                <div class="flex-1 text-center md:text-left">
-                    <h1 class="text-2xl md:text-3xl font-bold mb-2">{{ player.name }}</h1>
-                    {% if player.nickname and player.nickname != player.name %}
-                    <p class="text-base md:text-lg opacity-90 mb-3">aka "{{ player.nickname }}"</p>
-                    {% endif %}
-
-                    <div class="flex flex-wrap gap-2 justify-center md:justify-start mb-4">
-                        {% if player.playing_style == 'normal' %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">Normal Style</span>
-                        {% elif player.playing_style == 'hard_rubber' %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">Hard Rubber</span>
-                        {% else %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">Unknown Style</span>
-                        {% endif %}
-
-                        {% if player.user %}
-                        <span class="inline-flex items-center gap-1 rounded-md bg-success px-3 py-1 text-xs md:text-sm font-medium text-success-foreground">
-                            {% icon "award" css="w-3 h-3 md:w-4 md:h-4" %}
-                            Linked Account
-                        </span>
-                        {% endif %}
-                    </div>
-
-                    {% if player.notes %}
-                    <div class="bg-bone/10 rounded-lg p-3 md:p-4 text-left">
-                        <h3 class="font-semibold mb-2 text-sm md:text-base">Notes:</h3>
-                        <p class="opacity-90 text-xs md:text-sm">{{ player.notes }}</p>
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Quick Actions -->
-                <div class="flex flex-row md:flex-col gap-2 w-full md:w-auto">
-                    {% if can_edit %}
-                    <a href="{% url 'pingpong:player_edit' player.pk %}"
-                        class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
-                        {% icon "pencil" css="w-4 h-4" %}
-                        <span class="hidden sm:inline">Edit Player</span>
-                        <span class="sm:hidden">Edit</span>
-                    </a>
-                    {% endif %}
-                    <a href="{% url 'pingpong:match_add' %}"
-                        class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
-                        {% icon "plus" css="w-4 h-4" %}
-                        <span class="hidden sm:inline">New Match</span>
-                        <span class="sm:hidden">Match</span>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    {% if format_ratings %}
-    {% comment %}
-    Ratings per format (KAN-48 / KAN-50). Singles and doubles
-    are separate numbers, each this season and all-time, and each carries its
-    provisional / unrated state as a word -- never as a colour, never as a
-    1500 standing in for "no matches yet". The marker links to the
-    explanation below, which says why the ratings split at all.
-    {% endcomment %}
-    <section class="surface" data-format-ratings data-rating-system="{{ rating_system }}">
-      <div class="grid grid-cols-[1fr_auto_auto] items-center gap-x-4 gap-y-2 p-4">
-        <span class="label-cap">Format</span>
-        <span class="label-cap text-right">{% if format_ratings.season %}{{ format_ratings.season.name }}{% else %}This season{% endif %}</span>
-        <span class="label-cap text-right">All-time</span>
-        {% for entry in format_ratings.formats %}
-        <span class="text-[15px] font-extrabold">{{ entry.label }}</span>
-        {% for cell in entry.columns %}
-        <span class="flex flex-col items-end gap-0.5 text-right" data-rating-cell>
-          {% if cell.status == 'unrated' %}
-            <a href="#rating-help">{% include 'pingpong/_rating_status.html' with status=cell.status %}</a>
-          {% else %}
-            <span class="n text-[20px]">{% include 'pingpong/_rating_value.html' with rating=cell.rating rd=cell.rd %}</span>
-            {% if cell.status == 'provisional' %}<a href="#rating-help">{% include 'pingpong/_rating_status.html' with status=cell.status reason=cell.reason last_played=cell.last_played %}</a>{% endif %}
+    <header>
+      <div class="flex items-center gap-3 border-b-2 border-court-line pb-4">
+        {% include 'pingpong/_player_tile.html' with player=player size="lg" only %}
+        <div class="min-w-0 flex-1">
+          <h1 class="break-words text-title">{{ player.name }}</h1>
+          {% with nickname=player.nickname hard=player.playing_style %}
+          {% if nickname and nickname != player.name or hard == 'hard_rubber' %}
+          <p class="mt-1 break-words text-[13px] font-semibold text-muted-foreground">{% if nickname and nickname != player.name %}“{{ nickname }}”{% if hard == 'hard_rubber' %} · {% endif %}{% endif %}{% if hard == 'hard_rubber' %}{{ player.get_playing_style_display }}{% endif %}</p>
           {% endif %}
+          {% endwith %}
+        </div>
+      </div>
+
+      {% with cell=headline_rating.cell %}
+      <div class="pt-4" data-rating-card data-rating-system="{{ rating_system }}">
+        <p class="label-cap">{{ headline_rating.label }} rating · all-time</p>
+        <p class="mt-1 flex flex-wrap items-center gap-3">
+          {% if cell.rating %}<span class="n text-score">{% include 'pingpong/_rating_value.html' with rating=cell.rating rd=cell.rd %}</span>{% endif %}
+          {% if cell.status != 'established' %}<a href="#rating-help" class="-my-3.5 min-w-[44px] py-3.5">{% include 'pingpong/_rating_status.html' with status=cell.status reason=cell.reason last_played=cell.last_played %}</a>{% endif %}
+        </p>
+      </div>
+      {% endwith %}
+
+      {% if total_matches %}
+      <p class="mt-3 text-heading"><span class="n">{{ total_matches }}</span> played · <span class="n">{{ wins }}–{{ losses }}</span></p>
+      <p class="mt-1 text-[13px] font-semibold text-muted-foreground">
+        {% if current_streak > 1 %}{{ current_streak }} {% if streak_type == 'win' %}wins{% else %}losses{% endif %} in a row{% elif streak_type == 'win' %}Won the last one{% else %}Lost the last one{% endif %}{% if longest_win_streak > 1 %}{% if streak_type == 'win' and current_streak == longest_win_streak %}, the longest yet{% else %} · longest winning run {{ longest_win_streak }}{% endif %}{% endif %}
+      </p>
+      {% else %}
+      <p class="mt-3 text-heading">No matches yet</p>
+      {% endif %}
+
+      <div class="mt-3 space-y-2">
+        {% if not is_own_page %}
+        <a href="{% url 'pingpong:match_add' %}?mode=games&amp;player2={{ player.pk }}" class="btn-paddle min-h-[52px] w-full justify-between">
+          <span class="min-w-0 truncate">Play {{ player.name }}</span>
+          {% icon "arrow-right" size="md" css="flex-none" %}
+        </a>
+        <a href="{% url 'pingpong:head_to_head' %}?player1={{ user.player.pk }}&amp;player2={{ player.pk }}" class="btn-ghost w-full">
+          {% icon "swords" size="sm" %}
+          Head to head
+        </a>
+        {% endif %}
+        {% if can_edit %}
+        <a href="{% url 'pingpong:player_edit' player.pk %}" class="btn-ghost w-full">
+          {% icon "pencil" size="sm" %}
+          Edit
+        </a>
+        {% endif %}
+      </div>
+    </header>
+  </div>
+
+  {% comment %}
+  The whole record, so it links to nothing: a member may not open the matches
+  they did not play in. A letter and a filled or empty box, never a colour.
+  A box is a tenth of the row at most, so one result is not a banner.
+  {% endcomment %}
+  {% if recent_results %}
+  <section>
+    {% if recent_results|length == 10 %}{% include 'pingpong/_section.html' with title="Last ten results" %}{% else %}{% include 'pingpong/_section.html' with title="Results so far" %}{% endif %}
+    <ol class="flex gap-1" data-form-strip>
+      {% for won in recent_results %}
+      <li class="flex h-10 min-w-0 flex-1 items-center justify-center text-[15px] font-extrabold {% if won %}bg-bone text-court{% else %}border border-court-edge text-muted-foreground{% endif %}" style="max-width:10%">
+        <span aria-hidden="true">{% if won %}W{% else %}L{% endif %}</span><span class="sr-only">{% if won %}Won{% else %}Lost{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if recent_results|length == 10 %}
+    <p class="mt-1 flex justify-between text-[11px] font-semibold text-muted-foreground"><span>Oldest</span><span>Latest</span></p>
+    {% elif recent_results|length > 1 %}
+    <p class="mt-1 text-[11px] font-semibold text-muted-foreground">Oldest first</p>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% comment %}
+  Every state is a word, never a colour, and unrated is never a 1500. The help
+  below is what each marker links to.
+  {% endcomment %}
+  <section data-format-ratings data-rating-system="{{ rating_system }}">
+    {% if other_ratings %}
+    {% include 'pingpong/_section.html' with title="Other ratings" %}
+    <div class="divide-y divide-court-line">
+      {% for row in other_ratings %}
+      <div class="flex min-h-[44px] items-center gap-3 py-2" data-rating-cell>
+        <span class="min-w-0 flex-1">
+          <span class="block text-[15px] font-extrabold leading-tight">{{ row.label }}</span>
+          <span class="block text-[12px] font-semibold text-muted-foreground">{{ row.scope }}</span>
         </span>
-        {% endfor %}
+        {% if row.cell.status != 'established' %}<a href="#rating-help" class="-my-3.5 min-w-[44px] py-3.5 text-right">{% include 'pingpong/_rating_status.html' with status=row.cell.status reason=row.cell.reason %}</a>{% endif %}
+        {% if row.cell.rating %}<span class="n text-[20px]">{% include 'pingpong/_rating_value.html' with rating=row.cell.rating rd=row.cell.rd %}</span>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {% include 'pingpong/_rating_help.html' %}
+  </section>
+
+  {% if rating_chart_data %}
+  {% with cell=headline_rating.cell %}
+  <section data-rating-chart data-rating-system="{{ rating_system }}">
+    {% include 'pingpong/_section.html' with title="Rating history" %}
+    <p class="mb-3 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">Singles, all-time. {% if cell.peak != cell.rating %}Peak <span class="n text-bone">{{ cell.peak }}</span>. {% endif %}The band is the ±.</p>
+    <div class="relative" style="height: 220px;">
+      <canvas id="ratingChart" role="img" aria-label="Rating history, singles, with the uncertainty band"></canvas>
+    </div>
+  </section>
+  {% endwith %}
+  {% endif %}
+
+  {% comment %}
+  Point-level record (KAN-32). Absent for a player never scored live: zeroes
+  would claim something about a player we know nothing about. Every rate has
+  the counts it came from, and one off a small sample is marked in words, not
+  withheld.
+  {% endcomment %}
+  {% if has_point_stats %}
+  <section>
+    {% include 'pingpong/_section.html' with title="Serving &amp; receiving" %}
+    <p class="mb-3 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">From matches scored live, <span class="n">{{ point_stats.points.total }}</span> points in all.</p>
+    <div class="grid grid-cols-2 gap-4">
+      {% for cell in point_cells %}
+      {% include 'pingpong/_stat.html' with label=cell.label value=cell.value note=cell.note only %}
+      {% endfor %}
+    </div>
+    <p class="mt-3 text-[12px] font-semibold text-muted-foreground">Longest run: <span class="n">{{ point_stats.longest_run }}</span> point{{ point_stats.longest_run|pluralize }} in a row</p>
+  </section>
+  {% endif %}
+
+  {# Linked to from a match that earned one (KAN-181). #}
+  <section id="achievements" class="scroll-mt-20">
+    {% include 'pingpong/_section.html' with title="Achievements" %}
+    {% if earned_achievements %}
+    <div class="grid grid-cols-2 gap-3">
+      {% for item in earned_achievements %}
+      {% include 'pingpong/_achievement_badge.html' with achievement=item.achievement earned=True compact=True only %}
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="text-[13px] font-semibold text-muted-foreground">None earned yet.</p>
+    {% endif %}
+
+    {% if closest_achievements %}
+    <h3 class="label-cap mb-3 mt-6">Closest next</h3>
+    <div class="space-y-4">
+      {% for item in closest_achievements %}
+      <div>
+        {% include 'pingpong/_achievement_badge.html' with achievement=item.achievement describe=True to_go=item.to_go only %}
+        <div class="mt-2 h-1 bg-court-line" aria-hidden="true"><div class="h-1 bg-bone" style="width:{% widthratio item.progress item.threshold 100 %}%"></div></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if other_achievements %}
+    <details class="surface mt-4">
+      <summary class="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-3 py-2 text-[13px] font-extrabold">
+        {% icon "chevron-down" size="sm" css="text-muted-foreground" %}
+        <span>Show all{% if earned_achievements or closest_achievements %} · {{ other_achievements|length }} more{% else %} {{ other_achievements|length }}{% endif %}</span>
+      </summary>
+      <div class="space-y-4 border-t border-court-line p-3">
+        {% for item in other_achievements %}
+        {% include 'pingpong/_achievement_badge.html' with achievement=item.achievement describe=True only %}
         {% endfor %}
       </div>
-      {% if not format_ratings.season %}
-      <p class="border-t border-court-line px-4 py-2 text-[12px] font-semibold text-muted-foreground">No season is running for this club, so there is no season rating.</p>
-      {% endif %}
-    </section>
-    {% include 'pingpong/_rating_help.html' %}
+    </details>
     {% endif %}
+  </section>
 
-    <!-- Statistics Grid -->
-    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Total Matches</p>
-                    <p class="text-xl md:text-2xl font-bold mt-1">{{ total_matches }}</p>
-                    <p class="text-xs text-muted-foreground mt-1">All time</p>
-                </div>
-                {% icon "clipboard-list" css="w-6 h-6 md:w-8 md:h-8 text-primary flex-shrink-0" %}
-            </div>
-        </div>
+  {% if player.notes %}
+  <section>
+    {% include 'pingpong/_section.html' with title="Notes" %}
+    <p class="break-words text-body text-muted-foreground">{{ player.notes }}</p>
+  </section>
+  {% endif %}
 
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Wins</p>
-                    <p class="text-xl md:text-2xl font-bold text-success mt-1">{{ wins }}</p>
-                    <p class="text-xs text-muted-foreground mt-1">Victories</p>
-                </div>
-                {% icon "trophy" css="w-6 h-6 md:w-8 md:h-8 text-success flex-shrink-0" %}
-            </div>
-        </div>
-
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Losses</p>
-                    <p class="text-xl md:text-2xl font-bold text-destructive mt-1">{{ losses }}</p>
-                    <p class="text-xs text-muted-foreground mt-1">Defeats</p>
-                </div>
-                {% icon "circle-x" css="w-6 h-6 md:w-8 md:h-8 text-destructive flex-shrink-0" %}
-            </div>
-        </div>
-
-        {% for entry in format_ratings.formats %}{% if entry.format == 'singles' %}
-        <div class="rounded-lg border bg-card p-4 md:p-6" data-rating-card data-rating-system="{{ rating_system }}">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Rating</p>
-                    <p class="text-xl md:text-2xl font-bold text-primary mt-1">{% if entry.all_time.rating %}{% include 'pingpong/_rating_value.html' with rating=entry.all_time.rating rd=entry.all_time.rd %}{% else %}&mdash;{% endif %}</p>
-                    <p class="text-xs text-muted-foreground mt-1">Singles, all time</p>
-                </div>
-                {% icon "trending-up" css="w-6 h-6 md:w-8 md:h-8 text-primary flex-shrink-0" %}
-            </div>
-        </div>
-
-        <div class="rounded-lg border bg-card p-4 md:p-6" data-rating-card data-rating-system="{{ rating_system }}">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Peak rating</p>
-                    <p class="text-xl md:text-2xl font-bold mt-1">{% if entry.all_time.peak %}{{ entry.all_time.peak }}{% else %}&mdash;{% endif %}</p>
-                    <p class="text-xs text-muted-foreground mt-1">Singles, all-time best</p>
-                </div>
-                {% icon "award" css="w-6 h-6 md:w-8 md:h-8 flex-shrink-0" %}
-            </div>
-        </div>
-        {% endif %}{% endfor %}
-
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Win Rate</p>
-                    <p class="text-xl md:text-2xl font-bold mt-1">{{ win_rate|floatformat:1 }}%</p>
-                    <p class="text-xs text-muted-foreground mt-1">
-                        {% if win_rate >= 70 %}🔥 Excellent!
-                        {% elif win_rate >= 50 %}👍 Good
-                        {% else %}Keep going!{% endif %}
-                    </p>
-                </div>
-                {% icon "trending-up" css="w-6 h-6 md:w-8 md:h-8 flex-shrink-0" %}
-            </div>
-        </div>
+  {% if total_matches or matches %}
+  <section id="matches" class="scroll-mt-20">
+    {% if sees_every_match %}{% include 'pingpong/_section.html' with title="Matches" %}{% else %}{% include 'pingpong/_section.html' with title="Matches with you" %}{% endif %}
+    {% if matches %}
+    <div class="divide-y divide-court-line">
+      {% for match in matches %}
+      {% include 'pingpong/_match_row.html' with pov=player date_format="j M" partner=match.partner %}
+      {% endfor %}
     </div>
-
-    <!-- Streaks Section -->
-    {% if total_matches > 0 %}
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4">
-        <!-- Current Streak -->
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <h3 class="text-xs md:text-sm font-medium text-muted-foreground mb-3">Current Streak</h3>
-            {% if current_streak > 0 %}
-            <div class="flex items-center gap-3">
-                {% if streak_type == 'win' %}
-                {% icon "trending-up" css="w-6 h-6 md:w-8 md:h-8 text-success flex-shrink-0" %}
-                <div>
-                    <div class="text-2xl md:text-3xl font-bold text-success">{{ current_streak }}</div>
-                    <div class="text-xs md:text-sm text-muted-foreground">Win{{ current_streak|pluralize }} in a row 🔥</div>
-                </div>
-                {% else %}
-                {% icon "trending-down" css="w-6 h-6 md:w-8 md:h-8 text-destructive flex-shrink-0" %}
-                <div>
-                    <div class="text-2xl md:text-3xl font-bold text-destructive">{{ current_streak }}</div>
-                    <div class="text-xs md:text-sm text-muted-foreground">Loss{{ current_streak|pluralize:"es" }} in a row</div>
-                </div>
-                {% endif %}
-            </div>
-            {% else %}
-            <div class="text-muted-foreground text-xs md:text-sm">No recent matches</div>
-            {% endif %}
-        </div>
-
-        <!-- Longest Win Streak -->
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <h3 class="text-xs md:text-sm font-medium text-muted-foreground mb-3">Longest Win Streak</h3>
-            <div class="flex items-center gap-3">
-                {% icon "flame" css="w-6 h-6 md:w-8 md:h-8 text-warning flex-shrink-0" %}
-                <div>
-                    <div class="text-2xl md:text-3xl font-bold">{{ longest_win_streak }}</div>
-                    <div class="text-xs md:text-sm text-muted-foreground">Consecutive wins</div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Longest Loss Streak -->
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <h3 class="text-xs md:text-sm font-medium text-muted-foreground mb-3">Longest Loss Streak</h3>
-            <div class="flex items-center gap-3">
-                {% icon "cloud-rain" css="w-6 h-6 md:w-8 md:h-8 text-muted-foreground flex-shrink-0" %}
-                <div>
-                    <div class="text-2xl md:text-3xl font-bold text-muted-foreground">{{ longest_loss_streak }}</div>
-                    <div class="text-xs md:text-sm text-muted-foreground">Rough patch</div>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% if is_paginated %}
+    <nav class="mt-3 flex items-center justify-between gap-3" aria-label="Match pages">
+      {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}#matches" class="btn-ghost">{% icon "arrow-left" size="sm" %} Newer</a>{% endif %}
+      <span class="text-[12px] font-semibold text-muted-foreground">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}#matches" class="btn-ghost">Older {% icon "arrow-right" size="sm" %}</a>{% endif %}
+    </nav>
     {% endif %}
-
-    <!-- Rating chart -->
-    {% if rating_chart_data %}
-    <div class="rounded-lg border bg-card p-4 md:p-6" data-rating-chart data-rating-system="{{ rating_system }}">
-        <h3 class="font-semibold text-base md:text-lg mb-1">Rating history</h3>
-        <p class="text-xs text-muted-foreground mb-4">Singles, all time. The shaded band is the ±: how sure we were after each match. <a href="{% url 'pingpong:how_ratings_work' %}" class="underline" data-how-ratings-link>How ratings work</a></p>
-        <div class="relative" style="height: 300px;">
-            <canvas id="ratingChart" role="img" aria-label="Rating history, singles, with the uncertainty band"></canvas>
-        </div>
-    </div>
+    {% else %}
+    {% include 'pingpong/_empty.html' with title="You have not played each other yet" only %}
     {% endif %}
-
-    <!-- Win Rate Progress -->
-    {% if total_matches > 0 %}
-    <div class="rounded-lg border bg-card p-4 md:p-6">
-        <h3 class="font-semibold text-base md:text-lg mb-4">Performance Overview</h3>
-        <div class="space-y-4">
-            <div>
-                <div class="flex justify-between mb-2">
-                    <span class="text-xs md:text-sm font-medium">Win Rate</span>
-                    <span class="text-xs md:text-sm font-medium">{{ win_rate|floatformat:1 }}%</span>
-                </div>
-                <div class="w-full bg-secondary rounded-full h-2">
-                    <div class="{% if win_rate >= 70 %}bg-success{% elif win_rate >= 50 %}bg-warning{% else %}bg-primary{% endif %} h-2 rounded-full transition-all"
-                        style="width: {{ win_rate }}%"></div>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-4 pt-2">
-                <div>
-                    <div class="flex justify-between mb-2">
-                        <span class="text-xs md:text-sm">Wins</span>
-                        <span class="text-xs md:text-sm font-semibold text-success">{{ wins }}</span>
-                    </div>
-                    <div class="w-full bg-secondary rounded-full h-2">
-                        <div class="bg-success h-2 rounded-full transition-all"
-                            style="width: {% widthratio wins total_matches 100 %}%"></div>
-                    </div>
-                </div>
-                <div>
-                    <div class="flex justify-between mb-2">
-                        <span class="text-xs md:text-sm">Losses</span>
-                        <span class="text-xs md:text-sm font-semibold text-destructive">{{ losses }}</span>
-                    </div>
-                    <div class="w-full bg-secondary rounded-full h-2">
-                        <div class="bg-destructive h-2 rounded-full transition-all"
-                            style="width: {% widthratio losses total_matches 100 %}%"></div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    {% comment %}
-    Point-level record (KAN-32 / S2.6).
-
-    Absent entirely for a player who has never been scored live -- a panel of
-    zeroes invites the reader to conclude something about a player it knows
-    nothing about.
-
-    **Every rate carries the counts it was computed from**, so the number can
-    be checked rather than trusted; that is also what makes "71% serving" a
-    thing worth arguing about rather than a thing to squint at. A rate drawn
-    from too small a sample is MARKED, not withheld: withholding gives no
-    feedback and reads as a bug, and the counts would be on screen regardless.
-
-    The caveat is a word plus a glyph, never colour alone.
-    {% endcomment %}
-    {% if has_point_stats %}
-    <div class="rounded-lg border bg-card">
-        <div class="p-4 md:p-6 border-b">
-            <h3 class="text-lg md:text-xl font-semibold flex items-center gap-2">
-                {% icon "target" css="w-5 h-5" %}
-                Serving &amp; receiving
-            </h3>
-            <p class="mt-1 text-xs text-muted-foreground">
-                From matches scored point by point on the live scoreboard.
-            </p>
-        </div>
-        <div class="p-4 md:p-6">
-            <div class="grid grid-cols-2 gap-4 md:gap-6">
-                <div>
-                    <span class="label-cap">Serving</span>
-                    <p class="text-display mt-1">
-                        <span class="n">{{ point_stats.serve.percent|floatformat:0 }}</span>%
-                    </p>
-                    <p class="mt-1 text-xs font-semibold text-muted-foreground">
-                        <span class="n">{{ point_stats.serve.won }}</span> of
-                        <span class="n">{{ point_stats.serve.total }}</span> points served
-                    </p>
-                    {% if not point_serve_confident %}
-                    <p class="mt-1 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                        {% icon "info" size="sm" %}
-                        Small sample &mdash; under {{ point_min_sample }} points
-                    </p>
-                    {% endif %}
-                </div>
-                <div>
-                    <span class="label-cap">Receiving</span>
-                    <p class="text-display mt-1">
-                        <span class="n">{{ point_stats.receive.percent|floatformat:0 }}</span>%
-                    </p>
-                    <p class="mt-1 text-xs font-semibold text-muted-foreground">
-                        <span class="n">{{ point_stats.receive.won }}</span> of
-                        <span class="n">{{ point_stats.receive.total }}</span> points received
-                    </p>
-                    {% if not point_receive_confident %}
-                    <p class="mt-1 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                        {% icon "info" size="sm" %}
-                        Small sample &mdash; under {{ point_min_sample }} points
-                    </p>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="mt-6 grid grid-cols-2 gap-4 md:gap-6 border-t pt-4">
-                <div>
-                    <span class="label-cap">Deuce games</span>
-                    <p class="mt-1 text-lg font-semibold">
-                        <span class="n">{{ point_stats.deuce.won }}</span>
-                        <span class="text-muted-foreground">of</span>
-                        <span class="n">{{ point_stats.deuce.total }}</span>
-                        <span class="text-muted-foreground">won</span>
-                    </p>
-                    {% if point_stats.deuce.total and not point_deuce_confident %}
-                    <p class="mt-1 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                        {% icon "info" size="sm" %}
-                        Small sample &mdash; under {{ point_min_sample_games }} games
-                    </p>
-                    {% endif %}
-                </div>
-                <div>
-                    <span class="label-cap">Comebacks</span>
-                    <p class="mt-1 text-lg font-semibold">
-                        <span class="n">{{ point_stats.comebacks }}</span>
-                        <span class="text-muted-foreground">
-                            game{{ point_stats.comebacks|pluralize }} won from
-                            {{ point_comeback_deficit }}+ down
-                        </span>
-                    </p>
-                    {% if point_stats.largest_deficit_overcome %}
-                    <p class="mt-1 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                        {% icon "trending-up" size="sm" %}
-                        Best: back from <span class="n">{{ point_stats.largest_deficit_overcome }}</span> down
-                    </p>
-                    {% endif %}
-                </div>
-            </div>
-
-            <p class="mt-4 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                {% icon "flame" size="sm" %}
-                Longest run: <span class="n">{{ point_stats.longest_run }}</span>
-                point{{ point_stats.longest_run|pluralize }} in a row
-                &middot; <span class="n">{{ point_stats.points.total }}</span> points recorded
-            </p>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Achievements -->
-    {% if achievement_progress %}
-    <div class="rounded-lg border bg-card">
-        <div class="p-4 md:p-6 border-b">
-            <h3 class="text-lg md:text-xl font-semibold flex items-center gap-2">
-                {% icon "award" css="w-5 h-5" %}
-                Achievements
-            </h3>
-        </div>
-        <div class="p-4 md:p-6">
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4">
-                {% for item in achievement_progress %}
-                <div class="rounded-lg border p-3 text-center transition-all
-                    {% if item.earned %}bg-card hover:shadow-md{% else %}bg-muted/30 opacity-60{% endif %}">
-                    <div class="w-12 h-12 mx-auto rounded-full flex items-center justify-center mb-2
-                        {% if item.earned %}
-                            {% if item.achievement.tier == 'gold' or item.achievement.tier == 'none' %}bg-warning/10 ring-2 ring-warning
-                            {% elif item.achievement.tier == 'silver' %}bg-muted ring-2 ring-muted-foreground
-                            {% elif item.achievement.tier == 'bronze' %}bg-warning/10 ring-2 ring-warning
-                            {% endif %}
-                        {% elif item.earned_tier %}
-                            {% if item.earned_tier == 'gold' %}bg-warning/10 ring-2 ring-warning
-                            {% elif item.earned_tier == 'silver' %}bg-muted ring-2 ring-muted-foreground
-                            {% elif item.earned_tier == 'bronze' %}bg-warning/10 ring-2 ring-warning
-                            {% endif %}
-                        {% else %}bg-muted
-                        {% endif %}">
-                        {% if item.earned or item.earned_tier %}{% icon item.achievement.icon size="lg" %}{% else %}{% icon item.achievement.icon size="lg" css="opacity-40" %}{% endif %}
-                    </div>
-                    <p class="text-sm font-medium">{{ item.achievement.name }}</p>
-                    {% if item.achievement.tier != 'none' %}
-                    <p class="text-xs text-muted-foreground capitalize">{{ item.achievement.get_tier_display }}</p>
-                    {% endif %}
-                    <p class="text-xs text-muted-foreground mt-1">{{ item.achievement.description }}</p>
-                    {% if item.threshold > 1 %}
-                    <div class="mt-2">
-                        <div class="w-full bg-secondary rounded-full h-1.5">
-                            {% if item.progress >= item.threshold %}
-                            <div class="bg-success h-1.5 rounded-full transition-all" style="width: 100%"></div>
-                            {% else %}
-                            <div class="bg-primary h-1.5 rounded-full transition-all"
-                                 style="width: {% widthratio item.progress item.threshold 100 %}%"></div>
-                            {% endif %}
-                        </div>
-                        <p class="text-[10px] text-muted-foreground mt-1">{{ item.progress }}/{{ item.threshold }}</p>
-                    </div>
-                    {% endif %}
-                    {% if item.earned %}
-                    <p class="text-[10px] text-success mt-1">Earned {{ item.awarded_at|date:"M d, Y" }}</p>
-                    {% endif %}
-                </div>
-                {% endfor %}
-            </div>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Match History -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-4 md:p-6 border-b">
-            <h3 class="text-lg md:text-xl font-semibold flex items-center gap-2">
-                {% icon "clock" css="w-5 h-5" %}
-                Match History
-            </h3>
-        </div>
-
-        {% if matches %}
-        <!-- Desktop Table -->
-        <div class="hidden lg:block overflow-x-auto">
-            <table class="w-full">
-                <thead class="border-b bg-muted/50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Date</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Opponent</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Score</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Result</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Type</th>
-                        <th class="px-6 py-3 text-right text-xs font-medium text-muted-foreground uppercase tracking-wider">Actions</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y">
-                    {% for match in matches %}
-                    <tr class="hover:bg-muted/50">
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="text-sm font-medium">{{ match.date_played|date:"M d, Y" }}</div>
-                            <div class="text-xs text-muted-foreground">{{ match.date_played|date:"H:i" }}</div>
-                        </td>
-                        <td class="px-6 py-4">
-                            {% if match.is_double %}
-                                <div class="text-sm">
-                                    <span class="font-medium">vs {{ match.opponent_label }}</span>
-                                    <div class="text-xs text-muted-foreground mt-1">
-                                        {% for opponent in match.opponent_players %}
-                                            {% player_link opponent css="hover:underline" label=opponent.name %}{% if not forloop.last %}, {% endif %}
-                                        {% endfor %}
-                                    </div>
-                                    <div class="text-xs text-muted-foreground mt-1">
-                                        Partner:
-                                        {% for teammate in match.partner_players %}
-                                            {% player_link teammate css="hover:underline" label=teammate.name %}
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                            {% else %}
-                            <div class="flex items-center gap-2 text-sm">
-                                <span class="font-medium">vs</span>
-                                {% player_link match.opponent_player css="font-medium hover:underline" label=match.opponent_label %}
-                            </div>
-                            {% endif %}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="flex items-center gap-2">
-                                <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium {% if match.player_won %}bg-success/10 text-success{% else %}bg-muted{% endif %}">{{ match.p1_score }}</span>
-                                <span class="text-muted-foreground">-</span>
-                                <span class="inline-flex items-center rounded-md px-2 py-1 text-xs font-medium {% if not match.player_won and match.winner_side %}bg-destructive/10 text-destructive{% else %}bg-muted{% endif %}">{{ match.p2_score }}</span>
-                            </div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            {% if match.player_won %}
-                            <span class="inline-flex items-center gap-1 rounded-md bg-success/10 px-2 py-1 text-xs font-medium text-success">
-                                {% icon "check" css="w-3 h-3" %}
-                                Win
-                            </span>
-                            {% elif match.winner_side %}
-                            <span class="inline-flex items-center gap-1 rounded-md bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive">
-                                {% icon "x" css="w-3 h-3" %}
-                                Loss
-                            </span>
-                            {% else %}
-                            <span class="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium">Incomplete</span>
-                            {% endif %}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            {% if match.match_type == 'tournament' %}
-                            <span class="inline-flex items-center rounded-md bg-destructive/10 px-2 py-1 text-xs font-medium text-destructive">Tournament</span>
-                            {% elif match.match_type == 'practice' %}
-                            <span class="inline-flex items-center rounded-md bg-warning/10 px-2 py-1 text-xs font-medium text-warning">Practice</span>
-                            {% else %}
-                            <span class="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium">Casual</span>
-                            {% endif %}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-right">
-                            <a href="{% url 'pingpong:match_detail' match.pk %}" class="inline-flex items-center gap-1 text-sm font-medium hover:underline">
-                                {% icon "eye" css="w-4 h-4" %}
-                                View
-                            </a>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Mobile Match Cards -->
-        <div class="lg:hidden divide-y">
-            {% for match in matches %}
-            <div class="p-4 hover:bg-muted/50 transition-colors">
-                <!-- Date & Type -->
-                <div class="flex items-center justify-between mb-3">
-                    <div class="text-xs text-muted-foreground">
-                        {{ match.date_played|date:"M d, Y" }} • {{ match.date_played|date:"H:i" }}
-                    </div>
-                    {% if match.match_type == 'tournament' %}
-                    <span class="inline-flex items-center rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">Tournament</span>
-                    {% elif match.match_type == 'practice' %}
-                    <span class="inline-flex items-center rounded-md bg-warning/10 px-2 py-0.5 text-xs font-medium text-warning">Practice</span>
-                    {% else %}
-                    <span class="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium">Casual</span>
-                    {% endif %}
-                </div>
-
-                <!-- Result Badge (prominent) -->
-                <div class="mb-2">
-                    {% if match.player_won %}
-                    <span class="inline-flex items-center gap-1 rounded-md bg-success/10 px-3 py-1 text-sm font-bold text-success">
-                        {% icon "check" css="w-4 h-4" %}
-                        WON
-                    </span>
-                    {% elif match.winner_side %}
-                    <span class="inline-flex items-center gap-1 rounded-md bg-destructive/10 px-3 py-1 text-sm font-bold text-destructive">
-                        {% icon "x" css="w-4 h-4" %}
-                        LOST
-                    </span>
-                    {% endif %}
-                </div>
-
-                <!-- Opponent & Score -->
-                <div class="flex items-center justify-between mb-3">
-                    {% if match.is_double %}
-                        <div>
-                            <div class="text-xs text-muted-foreground mb-1">vs {{ match.opponent_label }}</div>
-                            <div class="font-semibold text-sm">
-                                {% for opponent in match.opponent_players %}
-                                    {% player_link opponent css="hover:underline" label=opponent.name|truncatechars:15 %}{% if not forloop.last %}, {% endif %}
-                                {% endfor %}
-                            </div>
-                            <div class="text-xs text-muted-foreground mt-0.5">
-                                Partner:
-                                {% for teammate in match.partner_players %}
-                                    {% player_link teammate css="hover:underline" label=teammate.name|truncatechars:15 %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                    {% else %}
-                    <div>
-                        <div class="text-xs text-muted-foreground mb-1">vs</div>
-                        {% player_link match.opponent_player css="font-semibold hover:underline" label=match.opponent_label %}
-                    </div>
-                    {% endif %}
-
-                    <!-- Score -->
-                    <div class="flex items-center gap-2">
-                        <span class="inline-flex items-center rounded-md px-3 py-1.5 text-base font-bold {% if match.player_won %}bg-success/10 text-success{% else %}bg-muted{% endif %}">{{ match.p1_score }}</span>
-                        <span class="text-muted-foreground font-bold">-</span>
-                        <span class="inline-flex items-center rounded-md px-3 py-1.5 text-base font-bold {% if not match.player_won and match.winner_side %}bg-destructive/10 text-destructive{% else %}bg-muted{% endif %}">{{ match.p2_score }}</span>
-                    </div>
-                </div>
-
-                <!-- View Link -->
-                <a href="{% url 'pingpong:match_detail' match.pk %}" class="flex items-center justify-center gap-2 text-sm font-medium hover:underline text-primary py-2 border-t min-h-[44px]">
-                    View Match Details
-                    {% icon "arrow-right" css="w-4 h-4" %}
-                </a>
-            </div>
-            {% endfor %}
-        </div>
-
-        !-- Pagination -->
-        {% if is_paginated %}
-            <div class="border-t p-4">
-                <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
-                    <!-- Mobile Pagination -->
-                    <div class="flex sm:hidden w-full justify-between">
-                        {% if page_obj.has_previous %}
-                        <a href="?page={{ page_obj.previous_page_number }}" class="inline-flex items-center rounded-md border bg-card px-4 py-2.5 text-sm font-medium hover:bg-secondary min-h-[44px]">
-                            Previous
-                        </a>
-                        {% else %}
-                        <span class="inline-flex items-center rounded-md border bg-muted px-4 py-2.5 text-sm font-medium text-muted-foreground">
-                            Previous
-                        </span>
-                        {% endif %}
-
-                        {% if page_obj.has_next %}
-                        <a href="?page={{ page_obj.next_page_number }}" class="inline-flex items-center rounded-md border bg-card px-4 py-2.5 text-sm font-medium hover:bg-secondary min-h-[44px]">
-                            Next
-                        </a>
-                        {% else %}
-                        <span class="inline-flex items-center rounded-md border bg-muted px-4 py-2.5 text-sm font-medium text-muted-foreground">
-                            Next
-                        </span>
-                        {% endif %}
-                    </div>
-
-                    <!-- Desktop Pagination -->
-                    <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between w-full">
-                        <div>
-                            <p class="text-sm text-muted-foreground">
-                                Showing <span class="font-medium">{{ page_obj.start_index }}</span> to <span class="font-medium">{{ page_obj.end_index }}</span> of <span class="font-medium">{{ page_obj.paginator.count }}</span> matches
-                            </p>
-                        </div>
-                        <div>
-                            <nav class="inline-flex -space-x-px rounded-md shadow-sm" aria-label="Pagination">
-                                {% if page_obj.has_previous %}
-                                <a href="?page={{ page_obj.previous_page_number }}" class="inline-flex items-center rounded-l-md border bg-card px-2 py-2 text-sm font-medium hover:bg-secondary">
-                                    {% icon "chevron-left" css="w-5 h-5" label="Previous" %}
-                                </a>
-                                {% endif %}
-
-                                {% for num in page_obj.paginator.page_range %}
-                                    {% if page_obj.number == num %}
-                                    <span class="inline-flex items-center border border-primary bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
-                                        {{ num }}
-                                    </span>
-                                    {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
-                                    <a href="?page={{ num }}" class="inline-flex items-center border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary">
-                                        {{ num }}
-                                    </a>
-                                    {% endif %}
-                                {% endfor %}
-
-                                {% if page_obj.has_next %}
-                                <a href="?page={{ page_obj.next_page_number }}" class="inline-flex items-center rounded-r-md border bg-card px-2 py-2 text-sm font-medium hover:bg-secondary">
-                                    {% icon "chevron-right" css="w-5 h-5" label="Next" %}
-                                </a>
-                                {% endif %}
-                            </nav>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        {% endif %}
-        {% else %}
-        <div class="p-8 md:p-12 text-center">
-            {% icon "info" css="w-12 h-12 mx-auto text-muted-foreground mb-4 opacity-50" %}
-            <p class="text-muted-foreground text-sm md:text-base">No matches found for this player. <a href="{% url 'pingpong:match_add' %}" class="font-medium hover:underline">Record the first match!</a></p>
-        </div>
-        {% endif %}
-    </div>
+  </section>
+  {% elif is_own_page %}
+  <section>
+    {% url 'pingpong:match_add' as match_add_url %}
+    {% include 'pingpong/_section.html' with title="Matches" %}
+    {% include 'pingpong/_empty.html' with title="Nothing here yet" text="Your record starts with the first match you both agree on." action_url=match_add_url|add:"?mode=games" action_label="Record a match" only %}
+  </section>
+  {% endif %}
 </div>
 
 {% if rating_chart_data %}
