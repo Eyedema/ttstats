@@ -120,6 +120,10 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 - **In a view, use `append_widget_class(field, css)`**; `widget.attrs.update(
   {"class": ...})` drops `field-input`.
 - Choice lists live in forms.py (`BEST_OF_CHOICES`).
+- **Each way to save the new-match form is a `_match_action.html`** (button plus
+  a line saying what it does), in a grid: in one row they overflowed the card
+  to the left, which no `scrollWidth` check sees. The first one is what Enter
+  presses; live ones are `singles_only`. `match-form-actions*.spec.js`.
 - **Live validation is `MatchValidateView`**, which binds the real form and
   renders `_form_errors.html`. Never re-implement rules in JS.
 - Filter "still unfilled" errors on the `required` **error code**, not message text.

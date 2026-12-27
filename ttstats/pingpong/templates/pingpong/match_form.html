@@ -423,35 +423,39 @@
 
 
                 <!-- Form Actions -->
+                {% if object %}
                 <div class="flex flex-col sm:flex-row gap-3 sm:justify-end">
-                    {# First in the source in this mode, so Enter in a field starts the match too. #}
-                    {% if games_mode and not object %}{% include 'pingpong/_start_match_button.html' %}{% endif %}
-                    <a href="{% if object %}{% url 'pingpong:match_detail' object.pk %}{% else %}{% url 'pingpong:match_list' %}{% endif %}" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
+                    <a href="{% url 'pingpong:match_detail' object.pk %}" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
                         {% icon "x" css="w-4 h-4" %}
                         Cancel
                     </a>
                     <button type="submit" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
                         {% icon "check" css="w-4 h-4" %}
-                        {% if object %}Update Match{% else %}Create Match{% endif %}
+                        Update Match
                     </button>
-                    {% if not object %}
-                    {% if not games_mode %}{% include 'pingpong/_start_match_button.html' %}{% endif %}
-                    <button type="submit" name="start_live" value="1" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md px-4 py-3 text-sm font-medium transition-colors min-h-[48px] {% if games_mode %}border bg-card hover:bg-secondary{% else %}bg-primary text-primary-foreground hover:bg-primary/90{% endif %}">
-                        {% icon "check" css="w-4 h-4" %}
-                        Score live
-                    </button>
-                    {% feature_enabled "shared_scoring" as shared_scoring_on %}
-                    {% if shared_scoring_on %}
-                    {# KAN-151: no opponent needed; formnovalidate so the empty Player 2 doesn't block it. #}
-                    <button type="submit" formaction="{% url 'pingpong:live_lobby_create' %}" formnovalidate
-                            data-testid="score-shared"
-                            class="singles-only flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border border-primary bg-card px-4 py-3 text-sm font-medium text-primary hover:bg-secondary transition-colors min-h-[48px]">
-                        {% icon "smartphone" css="w-4 h-4" %}
-                        Score live with a shared link
-                    </button>
-                    {% endif %}
-                    {% endif %}
                 </div>
+                {% else %}
+                <div class="space-y-4" data-testid="match-form-actions">
+                    <h3 class="text-base md:text-lg font-semibold">How do you want to keep score?</h3>
+                    {# A grid, not a row: the labels are wider than the card side by side. The first button is the one Enter in a field presses. #}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
+                        {% if not games_mode %}{% include 'pingpong/_match_action.html' with key="create" label="Create match" icon="clipboard-list" help="Just save the match. Add the game scores later from its page, for example if you have already played." %}{% endif %}
+                        {% include 'pingpong/_match_action.html' with key="games" name="start_games" label="Start match" icon="play" primary=games_mode help="You are about to play. Tap in each game's final score between games." %}
+                        {# Live scoring is singles only: form_valid ignores start_live for doubles. #}
+                        {% include 'pingpong/_match_action.html' with key="live" name="start_live" label="Score live" icon="zap" primary=games_mode|yesno:",1" singles_only=True help="Point by point on this phone, best with someone else keeping score." %}
+                        {% if shared_scoring_on %}
+                        {# KAN-151: no opponent needed, so it skips browser validation of the empty Player 2. #}
+                        {% url 'pingpong:live_lobby_create' as lobby_create_url %}
+                        {% include 'pingpong/_match_action.html' with key="shared" formaction=lobby_create_url testid="score-shared" label="Score live with a shared link" icon="smartphone" singles_only=True help="Point by point on two phones. Your opponent joins with a link or QR code, so you don't need to pick them here." %}
+                        {% endif %}
+                        {% if games_mode %}{% include 'pingpong/_match_action.html' with key="create" label="Create match" icon="clipboard-list" help="Just save the match. Add the game scores later from its page, for example if you have already played." %}{% endif %}
+                    </div>
+                    <a href="{% url 'pingpong:match_list' %}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
+                        {% icon "x" css="w-4 h-4" %}
+                        Cancel
+                    </a>
+                </div>
+                {% endif %}
             </form>
         </div>
     </div>
@@ -471,11 +475,10 @@
                     {% elif not is_staff and not object %}
                     <li>You are automatically set as Player 1 in matches you create</li>
                     <li>Select your opponent from the Player 2 dropdown</li>
-                    <li>Create the match first, then add individual game scores from the match detail page</li>
                     <li>The winner will be automatically determined based on game results</li>
                     {% else %}
                     <li>Select two different players for the match</li>
-                    <li>Create the match first, then add individual game scores from the match detail page</li>
+                    {% if object %}<li>Add individual game scores from the match detail page</li>{% endif %}
                     <li>The winner will be automatically determined based on game results</li>
                     <li>Best of 3 means first to win 2 games wins the match</li>
                     {% endif %}
