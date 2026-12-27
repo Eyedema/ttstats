@@ -2,7 +2,8 @@
  *
  * Served from / (see ttstats/urls.py) so its scope covers the whole site.
  * It receives push notifications, makes the app installable, keeps the live
- * scoreboard working with no signal (KAN-82), and keeps a LABELLED saved copy
+ * scoreboard and the between-games recorder working with no signal (KAN-82),
+ * and keeps a LABELLED saved copy
  * of the read-only pages the server opts in (KAN-131 snapshots).
  *
  * WHAT IS CACHED, AND WHY SO LITTLE
@@ -13,7 +14,10 @@
  *   - The scoreboard is a shell: on load it rebuilds the score from the
  *     bootstrap it was rendered with plus the ops still in its local outbox,
  *     and the server's `applied_seq` reconciles the rest on the next sync. A
- *     stale copy of THAT page is correct.
+ *     stale copy of THAT page is correct. The between-games recorder
+ *     (/games/) is the same kind of page: it draws the games from the phone's
+ *     own record, and its HTML states no score. "Scoreboard" below means
+ *     either of the two.
  *   - A snapshot (dashboard, table, a match, a player...) is stale, so it is
  *     only ever shown LABELLED: the worker rewrites its root element's
  *     data-freshness="network" to "snapshot" and fills the banner's <time>,
@@ -33,7 +37,8 @@
  *                     (PRECACHE, from pingpong/offline.py) is fetched at
  *                     install. Unhashed /static/ (dev) is NOT intercepted, or
  *                     a developer would be served yesterday's CSS.
- *   scoreboardShell   navigations to /pingpong/matches/<pk>/live/ only.
+ *   scoreboardShell   navigations to /pingpong/matches/<pk>/live/ and
+ *                     /pingpong/matches/<pk>/games/ only, never their JSON.
  *                     Network first, LIVE_TIMEOUT_MS to give up on lie-fi.
  *                     A 200 straight from that URL carrying X-TTStats-Identity
  *                     is stored; a redirect (match over, or logged out -> the
@@ -70,9 +75,11 @@
  *                     so no route claims it) holds no one's data: precached at
  *                     install with no cookies, it lists the saved pages by
  *                     asking {type: 'list-snapshots'}. Shown only while there
- *                     is a snapshot partition (flag on, logged in): the kill
- *                     switch turns it off too. Not precached = the browser's
- *                     error, as before. Never stored as a snapshot.
+ *                     is a snapshot partition (flag on, logged in) or a
+ *                     stored scoreboard or recorder page: the kill switch
+ *                     never hides the way back to a match being scored. Not
+ *                     precached = the browser's error, as before. Never
+ *                     stored as a snapshot.
  *                     navigator.onLine === false skips the wait (a hint only:
  *                     iOS says true on lie-fi, hence the timeout). The fetch
  *                     is never aborted -- a navigate-mode Request cannot be
@@ -170,13 +177,16 @@
  *                                 data-sw-purge (Log out). Drop every copy
  *                                 of every kind; no snapshot partition.
  *   {type: 'live-match-complete', url}
- *                                 The scoreboard, once the match is over
+ *                                 scoreboard.js and match_games_page.js,
+ *                                 once the match is over
  *                                 (its final op synced). Drop that match's
  *                                 copy so a dead scoreboard can't be reopened
  *                                 offline. `url` is the scoreboard URL,
  *                                 absolute or path-only. Belt and braces: the
  *                                 next online open of a finished match is a
- *                                 redirect, which evicts it anyway.
+ *                                 redirect, which evicts it anyway. (Not so
+ *                                 the recorder: a finished match answers 200
+ *                                 there, so for it this message is what does.)
  *
  * and sends one, to the page a saved copy was served to:
  *
@@ -193,7 +203,7 @@
  * unit-tested in a vm by tests/js/sw_*.test.mjs.
  */
 
-const VERSION = 'ttstats-v5';
+const VERSION = 'ttstats-v6';
 const BUILD = VERSION + '-{{ sw_build }}';
 const PRECACHE = {{ sw_precache_json|safe }};
 const FALLBACK_ICON = '{% static "pingpong/icons/app/icon-192.png" %}';
@@ -243,7 +253,9 @@ const OFFLINE_REASON_MARKER = 'data-offline-reason="network"';
 
 // Manifest storage names: app.<12 hex>.css. Nothing else is immutable.
 const HASHED_STATIC = /^\/static\/.+\.[0-9a-f]{12}\.[A-Za-z0-9]+$/;
-const SCOREBOARD = /^\/pingpong\/matches\/\d+\/live\/$/;
+// The two pages that rebuild their score on the phone: live scoring, and the
+// between-games recorder.
+const SCOREBOARD = /^\/pingpong\/matches\/\d+\/(?:live|games)\/$/;
 const IDENTITY = /^[0-9a-f]{1,64}$/;
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -707,7 +719,7 @@ async function listSnapshots() {
 }
 
 /* The stored scoreboards (one identity's at most: see WHOSE PAGE), newest
- * first, for the offline page's "Live scoreboards you can keep scoring". */
+ * first, for the offline page's "Matches you can keep scoring". */
 async function listScoreboards() {
   const now = Date.now();
   const items = [];
@@ -921,11 +933,16 @@ const snapshotNavigation = {
 
     // No saved copy: the offline page if the network failed, else (and if
     // the page isn't precached) the network's answer or error. Only with a
-    // snapshot partition, i.e. the flag on: the kill switch turns it off too.
+    // snapshot partition (the flag on), or with a scoreboard or recorder page
+    // stored: the kill switch turns saved pages off, not the way back to a
+    // match being scored when the app is opened from its icon.
     const noCopy = async (kind, answer) => {
       const reason = offlineReason(kind, answer ? answer.status : 0);
-      const page =
-        reason && (await currentPartition()) ? await offlinePage(reason).catch(() => null) : null;
+      const useful =
+        reason &&
+        ((await currentPartition()) ||
+          (await listScoreboards().catch(() => [])).length > 0);
+      const page = useful ? await offlinePage(reason).catch(() => null) : null;
       return page || answer || network;
     };
 

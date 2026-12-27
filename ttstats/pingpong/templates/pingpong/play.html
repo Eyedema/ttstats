@@ -9,25 +9,39 @@ Play: the only screen in the app that starts something.
 
 It is a tab rather than a menu item because starting a match is the app's
 reason to exist, and every previous way in was two taps down a sidebar full of
-things you look at rather than do. There are exactly three ways to begin, so
+things you look at rather than do. There are only a few ways to begin, so
 this is a fork in the road, not a list -- it holds no data and makes no queries.
 
-The live option is red and twice the height of the others. That is the ranking:
-scoring live is the thing you are standing next to a table holding a phone to
-do; the other two are admin you could equally do on the sofa afterwards.
+"Record a match" is red and twice the height of the others. That is the
+ranking: it is what two people who are playing can keep up with, one phone and
+two taps between games. Point-by-point scoring needs a third person holding
+the phone, so it is secondary; the rest is admin you could do on the sofa.
 {% endcomment %}
 
 {% block content %}
-<div class="mx-auto max-w-3xl">
+<div class="mx-auto max-w-3xl space-y-6">
+  {% include 'pingpong/_games_unsent.html' %}
+
+  <div>
   <h2 class="label-cap mb-2 block">Start something</h2>
   <span class="rule mb-3"></span>
 
   <div class="space-y-3">
-    <a href="{% url 'pingpong:match_add' %}?live=1"
+    <a href="{% url 'pingpong:match_add' %}?mode=games"
        class="block min-h-[88px] bg-paddle p-4 text-paddle-foreground">
-      <span class="block text-[20px] font-extrabold leading-tight">Score a game live</span>
+      <span class="block text-[20px] font-extrabold leading-tight">Record a match</span>
       <span class="mt-1 block text-[13px] font-semibold text-paddle-foreground/80">
-        Prop the phone up and tap to score
+        Tap in each game score between games
+      </span>
+    </a>
+
+    <a href="{% url 'pingpong:match_add' %}?live=1" class="surface flex items-center gap-3 p-4">
+      {% icon "smartphone" size="md" css="flex-none text-muted-foreground" %}
+      <span class="min-w-0">
+        <span class="block text-heading">Score a game live</span>
+        <span class="mt-0.5 block text-[13px] font-semibold text-muted-foreground">
+          Point by point, for a referee
+        </span>
       </span>
     </a>
 
@@ -51,9 +65,10 @@ do; the other two are admin you could equally do on the sofa afterwards.
       </span>
     </a>
   </div>
+  </div>
 
   {% if user.is_staff %}
-  <span class="rule my-6"></span>
+  <span class="rule"></span>
   <a href="{% url 'pingpong:player_add' %}" class="btn-ghost w-full">
     {% icon "user-plus" size="sm" %}
     <span>Add a player</span>

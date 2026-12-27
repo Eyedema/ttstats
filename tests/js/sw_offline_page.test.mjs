@@ -12,7 +12,7 @@ import {
   DAY, ME, OTHER, PAGE, SNAP, announce, answer, controllableNetwork, navigate, setup, stored, visitOnline,
 } from './sw_snapshot_fixtures.mjs';
 
-const OFFLINE_CACHE = 'ttstats-offline-ttstats-v5-test';
+const OFFLINE_CACHE = 'ttstats-offline-ttstats-v6-test';
 const OFFLINE_HTML =
   '<!DOCTYPE html><html lang="en" data-offline-reason="network"><head>' +
   '<title>No connection - TTStats</title></head><body><main data-offline-page>offline</main></body></html>';
@@ -188,6 +188,29 @@ describe('the offline page in the snapshot route', () => {
     }
   });
 
+  test('flag off, but a match being scored is stored: the offline page leads back to it', async () => {
+    for (const page of ['live', 'games']) {
+      const { net, worker } = await offlineSetup();
+      await announce(worker, { type: 'identity', identity: ME, snapshots: 'off' });
+      const cache = await worker.storage.open(`ttstats-live-ttstats-v6-test-${ME}`);
+      const put = (storedAt) => cache.put(
+        ORIGIN + `/pingpong/matches/7/${page}/`,
+        new Response('<title>A vs B - TTStats</title>', { headers: { 'X-TTStats-Stored-At': String(storedAt) } })
+      );
+      await put(worker.clock.now);
+      const event = await navigate(worker, '/pingpong/');
+      net.reject(new TypeError('Load failed'));
+      assert.ok(await isOfflinePage(await event.response), page);
+      await event.settled();
+
+      // Too old to be opened offline: nothing to lead back to.
+      await put(worker.clock.now - 8 * DAY);
+      const later = await navigate(worker, '/pingpong/');
+      net.reject(new TypeError('Load failed'));
+      await assert.rejects(later.response, undefined, page);
+    }
+  });
+
   test("not precached: the browser's error stands", async () => {
     const { net, worker } = await setup(); // its /offline/ is a 404
     const event = await navigate(worker, '/pingpong/calendar/');
@@ -260,7 +283,7 @@ describe('list-snapshots', () => {
 
   test('stored scoreboards are listed with their title; stale ones are not', async () => {
     const { worker } = await setup();
-    const cache = await worker.storage.open(`ttstats-live-ttstats-v5-test-${ME}`);
+    const cache = await worker.storage.open(`ttstats-live-ttstats-v6-test-${ME}`);
     const put = (pk, at) =>
       cache.put(
         ORIGIN + `/pingpong/matches/${pk}/live/`,

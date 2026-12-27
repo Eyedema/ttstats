@@ -270,9 +270,9 @@ function optionValue(html, select, label) {
   throw new Error('No option ' + label + ' in ' + select);
 }
 
-/** A fresh live match, E2E Player (scorekeeper) vs E2E Chaos, created
- *  through the real "Score live" form. Returns { pk, url }. */
-async function createLiveMatch(page, { bestOf = 3, opponent = 'E2E Chaos' } = {}) {
+/** Post the real match form: E2E Player vs `opponent`, with the submit button
+ *  `button`. Returns { pk, url } of the scoring page it leads to. */
+async function createMatchFor(page, button, segment, { bestOf, opponent }) {
   const { html, token } = await csrfFrom(page);
   const resp = await page.request.post('/pingpong/matches/add/', {
     form: {
@@ -282,21 +282,45 @@ async function createLiveMatch(page, { bestOf = 3, opponent = 'E2E Chaos' } = {}
       player3: '',
       player4: '',
       is_double: 'False',
-      // Dated long ago so the dozen finished chaos matches sort to the end
+      // Dated long ago so the dozens of finished chaos matches sort to the end
       // of the paginated match list, below the seeded rows other specs open.
       date_played: '2024-01-06T12:00',
       location: '',
       match_type: 'casual',
       best_of: String(bestOf),
       notes: '',
-      start_live: '1',
+      [button]: '1',
     },
     maxRedirects: 0,
   });
   const location = resp.headers().location || '';
-  const pk = (location.match(/matches\/(\d+)\/live\//) || [])[1];
-  if (!pk) throw new Error(`Score live did not redirect to a scoreboard (${resp.status()} ${location})`);
-  return { pk: Number(pk), url: `/pingpong/matches/${pk}/live/` };
+  const pk = (location.match(new RegExp(`matches/(\\d+)/${segment}/`)) || [])[1];
+  if (!pk) throw new Error(`${button} did not redirect to /${segment}/ (${resp.status()} ${location})`);
+  return { pk: Number(pk), url: `/pingpong/matches/${pk}/${segment}/` };
+}
+
+/** A fresh live match, E2E Player (scorekeeper) vs E2E Chaos, created
+ *  through the real "Score live" form. Returns { pk, url }. */
+function createLiveMatch(page, { bestOf = 3, opponent = 'E2E Chaos' } = {}) {
+  return createMatchFor(page, 'start_live', 'live', { bestOf, opponent });
+}
+
+/** A fresh match opened in the between-games recorder ("Start match"). */
+function createGamesMatch(page, { bestOf = 3, opponent = 'E2E Chaos' } = {}) {
+  return createMatchFor(page, 'start_games', 'games', { bestOf, opponent });
+}
+
+async function gamesState(page, pk) {
+  return (await page.request.get(`/pingpong/matches/${pk}/games/sync/`)).json();
+}
+
+/** The recorder's POST from "another phone", on the server's current state. */
+async function recordFromAnotherDevice(page, pk, games, finish = false) {
+  const state = await gamesState(page, pk);
+  return page.request.post(`/pingpong/matches/${pk}/games/sync/`, {
+    data: { user_id: state.user_id, base_rev: state.rev, base_games: state.games, games, finish },
+    headers: { 'X-CSRFToken': state.csrf_token },
+  });
 }
 
 async function liveState(page, pk) {
@@ -336,6 +360,9 @@ module.exports = {
   withLatency,
   dropAcks,
   createLiveMatch,
+  createGamesMatch,
+  gamesState,
+  recordFromAnotherDevice,
   finishLiveMatch,
   liveState,
   syncFromAnotherDevice,

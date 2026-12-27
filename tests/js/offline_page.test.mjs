@@ -57,7 +57,7 @@ describe('buildGroups', () => {
       groups.map((g) => g.key),
       ['live', 'today', 'table', 'matches', 'players', 'other']
     );
-    assert.equal(groups[0].label, 'Live scoreboards you can keep scoring');
+    assert.equal(groups[0].label, 'Matches you can keep scoring');
     assert.deepEqual(groups[2].items, [
       { path: '/pingpong/leaderboard/?season=2', pathname: '/pingpong/leaderboard/', title: 'The Table', shown: '14:32' },
     ]);

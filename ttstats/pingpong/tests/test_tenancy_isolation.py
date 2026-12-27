@@ -187,6 +187,9 @@ URL_EXPECTATIONS = {
     "match_detail": ("detail", "match"),
     "match_edit": ("detail", "match"),
     "game_add": ("detail", "match"),
+    "match_games": ("detail", "match"),
+    # GET here; its POST writes games (test_match_games.py::TestAnotherClubsMatch).
+    "match_games_sync": ("detail", "match"),
     "match_confirm": ("detail", "match"),
     "scheduled_match_detail": ("detail", "scheduled"),
     "scheduled_match_convert": ("detail", "scheduled"),

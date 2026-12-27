@@ -38,7 +38,7 @@ worker writes, so it needs no page JS to appear.
 | What | Value | Where |
 |---|---|---|
 | Allowlist | dashboard, leaderboard, match_list, match_detail, player_detail, head_to_head, championship_list, championship_detail, calendar, season_archive, season_archive_detail | `offline.SNAPSHOT_ALLOWLIST` |
-| Navigable offline on a saved copy | allowlist + live_scoreboard | `offline.OFFLINE_NAVIGABLE` |
+| Navigable offline on a saved copy | allowlist + live_scoreboard + match_games | `offline.OFFLINE_NAVIGABLE` |
 | `NAV_TIMEOUT_MS` (snapshot fallback) | 4000 | `sw.js` |
 | `LIVE_TIMEOUT_MS` (scoreboard, unchanged) | 3000 | `sw.js` |
 | `NAV_GIVE_UP_MS` (offline page when nothing saved) | 12000 | `sw.js` |
@@ -71,6 +71,15 @@ tuned on a real device yet**; record the tuned values here after T12.8 §5.
 - `BUILD` is in the cache name, so every deploy empties the snapshots. That's
   deliberate: a copy references hashed static files that the new build's
   `activate` deletes.
+
+## What the kill switch covers
+
+The flag controls every saved read-only page. It used to hide the offline page
+too. Since the between-games recorder, the offline page also shows with the
+flag off **if a scoring page (live scoreboard or recorder) is stored**: the
+app's icon opens Today, and with no signal that was a browser error with a
+match waiting behind it. The offline page holds nobody's data, and the list it
+builds has no snapshots in it while the flag is off.
 
 ## Warm-up cost
 

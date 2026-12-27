@@ -138,6 +138,8 @@
     var csrfToken = typeof options.csrfToken === 'function'
       ? options.csrfToken
       : function () { return options.csrfToken || ''; };
+    // The between-games recorder (match_games.js) posts its own shape.
+    var encode = options.encode || function (ops) { return { ops: ops }; };
 
     function normalise(resp) {
       // A 204 (long-poll: nothing changed) has no body by design; only a
@@ -228,7 +230,7 @@
           Accept: 'application/json',
           'X-CSRFToken': token(),
         },
-        body: JSON.stringify({ ops: ops }),
+        body: JSON.stringify(encode(ops)),
         signal: opts && opts.signal,
       }).then(normalise);
     }
