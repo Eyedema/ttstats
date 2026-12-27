@@ -52,9 +52,8 @@ test('both players are compared side by side, with their sample sizes',
     // Scoped to the panel. Both player names also appear in the sidebar and
     // the drawer, and a bare .first() grabs an invisible node -- the trap the
     // frontend-verification skill already records for nav links.
-    const card = panel.locator(
-      'xpath=ancestor::div[contains(@class,"bg-card")][1]'
-    );
+    // The block is a <section> since KAN-176: the redesign has no cards.
+    const card = panel.locator('xpath=ancestor::section[1]');
     await expect(card.getByText('E2E Player', { exact: true })).toBeVisible();
     await expect(card.getByText('E2E Momentum', { exact: true })).toBeVisible();
     // Every rate carries its sample size, in parentheses beside it.

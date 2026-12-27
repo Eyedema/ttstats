@@ -270,3 +270,33 @@ class TestAchievementBadge:
         for item, extra in ((achievement("none", threshold=1), {"progress": 0}),
                             (achievement("gold"), {})):
             assert "Not earned yet" in text_of(render("_achievement_badge", achievement=item, **extra))
+
+
+class TestVersus:
+    ROWS = [
+        {"label": "Games won", "one": 0, "two": 3},
+        {"label": "Serving", "one": "62%", "two": "–", "one_note": "45/72", "two_note": ""},
+    ]
+
+    def _render(self, one="Ada", two="Bob"):
+        return render(
+            "_versus",
+            player1=PlayerFactory.build(pk=1, name=one),
+            player2=PlayerFactory.build(pk=9, name=two),
+            rows=self.ROWS,
+        )
+
+    def test_reads_left_label_right_with_the_counts_behind_a_rate(self):
+        text = text_of(self._render())
+        assert text == "Ada Bob 0 Games won 3 62% (45/72) Serving –"
+
+    def test_is_a_table_whose_headers_name_the_players(self):
+        html = self._render()
+        assert html.count('scope="col"') == 2
+        assert html.count('scope="row"') == len(self.ROWS)
+
+    def test_a_name_is_escaped_and_never_truncated(self):
+        html = self._render(one="<b>Ada</b>", two=LONG_NAME)
+        assert "<b>Ada" not in html
+        assert LONG_NAME in html
+        assert "truncate" not in html

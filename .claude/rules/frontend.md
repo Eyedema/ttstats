@@ -63,6 +63,7 @@ page has its own `size`, `level`, `note` or `text`.
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
 | `_achievement_badge.html` | `achievement`, [`earned`, `progress`] | Icon, name, tier, earned or "6 of 10". |
+| `_versus.html` | `player1`, `player2`, `rows` (label, one, two, [notes]) | Two players' figures as a table, player 1 left. Swapping the players mirrors it. |
 
 - **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
   participants; then a row costs no query. `pov` is deliberately not called
@@ -111,6 +112,11 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   `_presentation_context()`, so hit, miss and htmx fragment agree.
 - **Match detail resolves the viewer's position once**, in `_viewer_context`
   (and the rating scope its figures are in).
+- **Head to head opens on your latest singles opponent** (KAN-176;
+  `views.recent_opponents`, shared with Today's rivalries), rendered at the
+  plain URL, never by redirect: a redirect is not saved offline. Someone
+  outside the pair may not see its matches, so it never says two others have
+  not played.
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
   format through a rendered `LeaderboardScopeForm` with
   `hx-trigger="change, submit"` (no `from:` selector to break).

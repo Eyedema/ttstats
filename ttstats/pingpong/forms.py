@@ -693,6 +693,26 @@ class LeaderboardScopeForm(StyledFormMixin, forms.Form):
         self.fields["format"].choices = RatingFormat.choices
 
 
+class HeadToHeadForm(ScopedChoicesMixin, StyledFormMixin, forms.Form):
+    """Which two players the head-to-head page compares (KAN-176).
+
+    Renders the GET form only; the view reads the ids itself, because a link
+    with an unknown player is a 404, not a form error. Neither is required:
+    the page answers a missing or repeated player in words.
+    """
+
+    scoped_choice_fields = ("player1", "player2")
+
+    player1 = forms.ModelChoiceField(
+        Player.objects.none(), label="First player", required=False,
+        empty_label="Choose a player",
+    )
+    player2 = forms.ModelChoiceField(
+        Player.objects.none(), label="Second player", required=False,
+        empty_label="Choose a player",
+    )
+
+
 class LiveLobbyForm(forms.Form):
     """What the match form's "Score live with a shared link" button posts
     (KAN-151): the match length and where, and nothing about the opponent.

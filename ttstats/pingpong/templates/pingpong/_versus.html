@@ -1,0 +1,27 @@
+{% load player_tags %}
+{% comment %}
+Two players' figures side by side: player 1's on the left, player 2's on the
+right, what is counted in between. Swapping the players mirrors it.
+
+A real table, so a screen reader hears whose figure each one is.
+
+Context: `player1`, `player2`, `rows` ({"label", "one", "two"}, plus
+"one_note" / "two_note" for the counts behind a rate).
+{% endcomment %}
+<table class="w-full table-fixed">
+  <thead>
+    <tr class="align-top text-[13px] font-extrabold">
+      <th scope="col" colspan="2" class="p-0 pb-1 pr-2 text-left"><span class="{{ player1|hue }} flex items-center gap-2"><span class="hue-bar w-1"></span><span class="min-w-0">{{ player1 }}</span></span></th>
+      <th scope="col" colspan="2" class="p-0 pb-1 pl-2 text-right"><span class="{{ player2|hue }} flex items-center justify-end gap-2"><span class="min-w-0">{{ player2 }}</span><span class="hue-bar w-1"></span></span></th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr class="border-b border-court-line last:border-b-0">
+      <td class="px-0 py-3"><span class="n block text-[20px] leading-tight">{{ row.one }}</span>{% if row.one_note %}<span class="n block text-[12px] text-muted-foreground">({{ row.one_note }})</span>{% endif %}</td>
+      <th scope="row" colspan="2" class="px-0 py-3 text-center text-[13px] font-semibold text-muted-foreground">{{ row.label }}</th>
+      <td class="px-0 py-3 text-right"><span class="n block text-[20px] leading-tight">{{ row.two }}</span>{% if row.two_note %}<span class="n block text-[12px] text-muted-foreground">({{ row.two_note }})</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
