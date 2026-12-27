@@ -499,6 +499,8 @@
         const singlesFields = document.querySelectorAll('.singles-only');
         const doublesFields = document.querySelectorAll('.doubles-only');
         const doublesRequired = document.querySelectorAll('.doubles-required');
+        const doublesPlayers = Array.from(document.querySelectorAll('#id_player3, #id_player4'))
+            .filter(s => !s.disabled);
 
         // Tom Select is a widget enhancement -- search and keyboard support
         // over the same <select> Django rendered. It no longer rewrites the
@@ -531,6 +533,10 @@
             singlesFields.forEach(f => f.classList.toggle('hidden', isDouble));
             doublesFields.forEach(f => f.classList.toggle('hidden', !isDouble));
             doublesRequired.forEach(r => r.classList.toggle('hidden', !isDouble));
+            // Hidden players must not be sent: a singles match with a player 3
+            // is refused, for a field nobody can see. (The list leaves out the
+            // ones locked by the server, for a user without a player.)
+            doublesPlayers.forEach(function (s) { s.disabled = !isDouble; });
         }
 
         if (isDoubleSelect) {

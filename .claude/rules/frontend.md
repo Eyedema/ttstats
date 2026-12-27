@@ -75,6 +75,7 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 
 - **Today shows only what can need you.** "Waiting on you" excludes matches you
   already confirmed.
+  Then one "Play again" card for the newest finished match.
 - **Rivalries are ordered by recency, not volume**, and count confirmed matches only.
 - **Leaderboard weekly movement is derived in both cache paths** via
   `_presentation_context()`, so hit, miss and htmx fragment agree.
@@ -120,6 +121,10 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
 - **In a view, use `append_widget_class(field, css)`**; `widget.attrs.update(
   {"class": ...})` drops `field-input`.
 - Choice lists live in forms.py (`BEST_OF_CHOICES`).
+- **The new-match and schedule forms open on the last match's settings**
+  (`LastMatchDefaultsMixin`, KAN-129); the query string wins. `?live=1` never
+  opens on doubles. Players 3 and 4 are disabled while hidden: a singles match
+  that sends them is refused. `match-defaults.spec.js`.
 - **Each way to save the new-match form is a `_match_action.html`** (button plus
   a line saying what it does), in a grid: in one row they overflowed the card
   to the left, which no `scrollWidth` check sees. The first one is what Enter

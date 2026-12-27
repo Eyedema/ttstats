@@ -139,6 +139,10 @@ no winner yet) is stated in words instead.
       </p>
       {% endif %}
     </div>
+
+    {% if viewer_can_rematch %}
+    <div class="mt-3">{% include 'pingpong/_rematch_button.html' %}</div>
+    {% endif %}
   </section>
 
   {# ---------------------------------------------------------------- #}

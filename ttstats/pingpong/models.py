@@ -527,6 +527,17 @@ class Match(ClubStampedMixin, SideLabelMixin, models.Model):
         related_name="matches",
     )
 
+    # The match this one was started from with "Rematch" (KAN-127). Query the
+    # reverse side as ``Match.all_objects.filter(rematch_of=...)``: the
+    # ``rematches`` accessor uses the default manager, which hides live matches.
+    rematch_of = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="rematches",
+    )
+
     all_objects = models.Manager()
     objects = MatchManager()
     live_objects = LiveMatchManager()
@@ -580,6 +591,23 @@ class Match(ClubStampedMixin, SideLabelMixin, models.Model):
         (``live_ops.load_scorers``), so it costs nothing there.
         """
         return sum(1 for s in self.live_scorers.all() if s.revoked_at is None) > 1
+
+    @property
+    def is_rematchable(self):
+        """Whether the same players can go again (KAN-127).
+
+        About the match only; the caller checks that the user played in it.
+        A championship match belongs to a schedule. A deleted player leaves a
+        side short, and a match with an empty side can never be completed.
+        """
+        if self.winner_side is None or self.championship_id is not None:
+            return False
+        per_side = 2 if self.is_double else 1
+        return all(len(side) == per_side for side in self.sides())
+
+    def can_rematch(self, player):
+        """Whether to offer ``player`` the rematch buttons."""
+        return self.is_rematchable and player in self.all_players
 
     def players_on(self, side):
         """Players on one side of the match, read from MatchParticipant.

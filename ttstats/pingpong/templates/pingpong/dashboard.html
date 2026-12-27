@@ -180,6 +180,24 @@ before you read what.
   </section>
 
   {# ---------------------------------------------------------------- #}
+  {# Play again. Below what waits on you: an offer, not a duty.        #}
+  {# ---------------------------------------------------------------- #}
+  {% if play_again %}
+  <section class="surface flex" data-testid="play-again">
+    <span class="{{ play_again.opponent|hue }} hue-bar w-1"></span>
+    <div class="min-w-0 flex-1 p-3">
+      <h2 class="text-[15px] font-extrabold leading-tight">Play again vs {{ play_again.opponent_label }}</h2>
+      <p class="mb-3 mt-0.5 text-[12px] font-semibold text-muted-foreground">
+        {% if play_again.my_score > play_again.their_score %}You won{% else %}You lost{% endif %}
+        <span class="n">{{ play_again.my_score }}–{{ play_again.their_score }}</span> last time
+        · best of {{ play_again.match.best_of }}
+      </p>
+      {% include 'pingpong/_rematch_button.html' with match=play_again.match %}
+    </div>
+  </section>
+  {% endif %}
+
+  {# ---------------------------------------------------------------- #}
   {# Live rivalries. Ordered by how recently you played them, not by   #}
   {# volume: a rivalry is live because it is ongoing.                  #}
   {# ---------------------------------------------------------------- #}

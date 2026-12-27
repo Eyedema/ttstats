@@ -33,6 +33,7 @@ urlpatterns = [
     path("matches/validate/", views.MatchValidateView.as_view(), name="match_validate"),
     path("matches/<int:pk>/", views.MatchDetailView.as_view(), name="match_detail"),
     path("matches/<int:pk>/edit/", views.MatchUpdateView.as_view(), name="match_edit"),
+    path("matches/<int:pk>/rematch/", views.match_rematch, name="match_rematch"),
     path(
         "matches/<int:match_pk>/add-game/",
         views.GameCreateView.as_view(),

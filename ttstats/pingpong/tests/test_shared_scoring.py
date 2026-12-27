@@ -426,7 +426,7 @@ class TestLobbyCancel:
         )
         lobby.refresh_from_db()
         assert lobby.status == LiveLobby.Status.CANCELLED
-        assert resp.url == f"{reverse('pingpong:match_add')}?best_of=3&location={location.pk}"
+        assert resp.url == f"{reverse('pingpong:match_add')}?best_of=3&location={location.pk}&live=1"
         form = client.get(resp.url).context["form"]
         assert form.initial["best_of"] == 3
         assert form.initial["location"] == location.pk
