@@ -25,7 +25,7 @@ with_vapid = override_settings(
 )
 
 
-def make_subscription(user, endpoint='https://push.example.com/abc'):
+def make_subscription(user, endpoint='https://fcm.googleapis.com/fcm/send/abc'):
     return PushSubscription.objects.create(
         user=user, endpoint=endpoint, p256dh='p256dh-key', auth='auth-key'
     )
@@ -100,7 +100,7 @@ class TestPushSubscriptionModel:
         sub = make_subscription(UserFactory())
 
         assert sub.subscription_info == {
-            'endpoint': 'https://push.example.com/abc',
+            'endpoint': 'https://fcm.googleapis.com/fcm/send/abc',
             'keys': {'p256dh': 'p256dh-key', 'auth': 'auth-key'},
         }
 
@@ -130,6 +130,19 @@ class TestIsPushEndpoint:
         'https://[::1]/abc',
         'https://localhost:8000/abc',
         'https:///abc',
+        'https://redis:6379/',                       # a compose service name
+        'https://127.1/abc',                         # other spellings of
+        'https://2130706433/abc',                    # 127.0.0.1
+        'https://localhost./abc',
+        'https://push.example.com/abc',
+        'https://evil-fcm.googleapis.com/abc',
+        'https://fcm.googleapis.com.evil.com/abc',
+        'https://evilpush.apple.com/abc',
+        'https://fcm.googleapis.com:8443/abc',
+        'https://fcm.googleapis.com:port/abc',
+        'https://user@fcm.googleapis.com/abc',
+        # urlsplit reads Google's host here, urllib3 reads evil.com.
+        'https://evil.com\\@fcm.googleapis.com/abc',
         '',
         None,
         42,
@@ -151,6 +164,41 @@ class TestSendRefusesAStoredBadEndpoint:
         assert result is False
         assert not mock_webpush.called
         assert not PushSubscription.objects.filter(pk=sub.pk).exists()
+
+
+@pytest.mark.django_db
+class TestRedirectsAreNotFollowed:
+    @with_vapid
+    def test_the_session_given_to_pywebpush_stops_at_the_redirect(self):
+        import requests
+        from requests.adapters import BaseAdapter
+
+        contacted = []
+
+        class Redirects(BaseAdapter):
+            """Every URL answers 307 to an address inside the network."""
+
+            def send(self, request, **kwargs):
+                contacted.append(request.url)
+                response = requests.Response()
+                response.status_code = 307
+                response.headers['Location'] = 'http://redis:6379/'
+                response.url, response.request = request.url, request
+                response._content = b''
+                return response
+
+            def close(self):
+                pass
+
+        sub = make_subscription(UserFactory())
+        with patch('pywebpush.webpush') as mock_webpush:
+            push.send_to_subscription(sub, {'title': 'hi'})
+        session = mock_webpush.call_args.kwargs['requests_session']
+        session.mount('https://', Redirects())
+        session.mount('http://', Redirects())
+
+        assert session.post(sub.endpoint, timeout=1).status_code == 307
+        assert contacted == [sub.endpoint]
 
 
 class TestWebpushEnabled:
@@ -252,8 +300,8 @@ class TestSendToUser:
     @with_vapid
     def test_delivers_to_every_device(self):
         user = UserFactory()
-        make_subscription(user, 'https://push.example.com/one')
-        make_subscription(user, 'https://push.example.com/two')
+        make_subscription(user, 'https://fcm.googleapis.com/fcm/send/one')
+        make_subscription(user, 'https://fcm.googleapis.com/fcm/send/two')
 
         with patch('pywebpush.webpush') as mock_webpush:
             delivered = push.send_to_user(
@@ -318,8 +366,8 @@ class TestSendToUser:
     @with_vapid
     def test_partial_delivery_counts_only_what_worked(self):
         user = UserFactory()
-        make_subscription(user, 'https://push.example.com/one')
-        make_subscription(user, 'https://push.example.com/two')
+        make_subscription(user, 'https://fcm.googleapis.com/fcm/send/one')
+        make_subscription(user, 'https://fcm.googleapis.com/fcm/send/two')
 
         with patch('pywebpush.webpush', side_effect=[None, webpush_error(500)]):
             delivered = push.send_to_user(

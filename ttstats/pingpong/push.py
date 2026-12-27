@@ -16,7 +16,6 @@ Nothing in here is allowed to raise into a caller. A dead push service must
 never be able to fail a match save.
 """
 
-import ipaddress
 import json
 import logging
 from urllib.parse import urlsplit
@@ -33,6 +32,15 @@ WEBPUSH_TIMEOUT = getattr(settings, 'WEBPUSH_TIMEOUT', 5)
 # the user uninstalled the PWA, cleared site data, or the browser rotated it.
 # Any other status is treated as transient and the row is kept.
 GONE_STATUS_CODES = (404, 410)
+
+# The push services browsers hand out endpoints on. A browser on any other one
+# is refused at subscribe, and logged there: add its host here.
+PUSH_SERVICE_HOSTS = frozenset({'fcm.googleapis.com'})  # Chrome and other Chromium browsers
+PUSH_SERVICE_DOMAINS = (
+    '.push.services.mozilla.com',  # Firefox
+    '.push.apple.com',             # Safari
+    '.notify.windows.com',         # Edge on Windows
+)
 
 
 def webpush_enabled():
@@ -62,26 +70,42 @@ def build_payload(*, title, body, url, kind, tag=None):
 
 
 def is_push_endpoint(url):
-    """Whether ``url`` can be a browser's push endpoint.
+    """Whether ``url`` is an https URL on a known browser push service.
 
     The endpoint comes from the client and this server POSTs to it, so it
-    must not be an address a user picked (http, an IP literal, localhost).
-    Browsers only ever hand out https URLs on a push service's DNS name.
+    must not be an address a user picked. An allowlist, because internal
+    addresses have too many spellings to refuse one by one (``127.1``, a
+    compose service name, a public name that resolves to a private IP).
     """
-    if not isinstance(url, str):
+    # A backslash or userinfo makes urlsplit and urllib3 disagree on the host.
+    if not isinstance(url, str) or '\\' in url:
         return False
     try:
         parts = urlsplit(url)
-        host = parts.hostname
+        host, port = parts.hostname, parts.port
     except ValueError:
         return False
-    if parts.scheme != 'https' or not host or host == 'localhost':
+    if parts.scheme != 'https' or not host or '@' in parts.netloc:
         return False
-    try:
-        ipaddress.ip_address(host)
-    except ValueError:
-        return True
-    return False
+    if port not in (None, 443):
+        return False
+    return host in PUSH_SERVICE_HOSTS or host.endswith(PUSH_SERVICE_DOMAINS)
+
+
+def _push_session():
+    """A requests session that never follows a redirect.
+
+    A push service has no reason to send one, and following it would reach an
+    address ``is_push_endpoint`` never saw. pywebpush cannot turn them off.
+    """
+    import requests
+
+    class NoRedirectSession(requests.Session):
+        def post(self, url, *args, **kwargs):
+            kwargs['allow_redirects'] = False
+            return super().post(url, *args, **kwargs)
+
+    return NoRedirectSession()
 
 
 def send_to_subscription(subscription, payload):
@@ -97,7 +121,10 @@ def send_to_subscription(subscription, payload):
     if not is_push_endpoint(subscription.endpoint):
         # Stored before subscribe validated it: never POST there, and drop it
         # so the user does not look reachable by push.
-        logger.warning("Pruning push subscription %s: not a push endpoint", subscription.pk)
+        logger.warning(
+            "Pruning push subscription %s: not a push endpoint: %.80r",
+            subscription.pk, subscription.endpoint,
+        )
         subscription.delete()
         return False
 
@@ -106,6 +133,7 @@ def send_to_subscription(subscription, payload):
     # ones with no VAPID keys configured at all.
     from pywebpush import WebPushException, webpush
 
+    session = _push_session()
     try:
         webpush(
             subscription_info=subscription.subscription_info,
@@ -113,6 +141,7 @@ def send_to_subscription(subscription, payload):
             vapid_private_key=settings.VAPID_PRIVATE_KEY,
             vapid_claims={'sub': settings.VAPID_ADMIN_EMAIL},
             timeout=WEBPUSH_TIMEOUT,
+            requests_session=session,
         )
     except WebPushException as exc:
         status = getattr(getattr(exc, 'response', None), 'status_code', None)
@@ -137,6 +166,8 @@ def send_to_subscription(subscription, payload):
         subscription.save(update_fields=['failure_count'])
         logger.exception("Unexpected error pushing to subscription %s", subscription.pk)
         return False
+    finally:
+        session.close()
 
     subscription.last_success_at = timezone.now()
     subscription.failure_count = 0
