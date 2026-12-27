@@ -1819,7 +1819,7 @@ class Championship(ClubStampedMixin, models.Model):
         if converted < total_scheduled:
             return False
 
-        # Check all linked matches are confirmed
+        # Check all linked matches are won and confirmed
         championship_matches = Match.all_objects.filter(
             championship=self
         ).prefetch_related(
@@ -1827,7 +1827,8 @@ class Championship(ClubStampedMixin, models.Model):
             'participants__player__user__profile',
         )
         for match in championship_matches:
-            if not match.match_confirmed:
+            # No verified player means "confirmed" even before it is played.
+            if match.winner_side is None or not match.match_confirmed:
                 return False
 
         self.status = self.Status.COMPLETED

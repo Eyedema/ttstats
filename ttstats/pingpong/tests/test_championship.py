@@ -462,6 +462,25 @@ class TestChampionshipCompletesFromItsLastMatch:
         self._play_all(champ)
         assert self._status(champ) == Championship.Status.COMPLETED
 
+    @pytest.mark.parametrize("is_live", [False, True])
+    def test_an_unplayed_match_between_guests_keeps_it_open(self, is_live):
+        # Both matches exist, one is played. Nobody is verified, so the other
+        # already counts as confirmed: only its missing winner says it is not over.
+        champ = self._championship(verified_count=0)
+        matches = []
+        for sm in ScheduledMatch.all_objects.filter(championship=champ):
+            sm.match = MatchFactory(
+                team1_players=list(sm.side1_players),
+                team2_players=list(sm.side2_players),
+                championship=champ, match_type="tournament",
+                is_live=is_live and bool(matches),
+            )
+            sm.save()
+            matches.append(sm.match)
+        for n in (1, 2, 3):
+            GameFactory(match=matches[0], game_number=n, team1_score=11, team2_score=5)
+        assert self._status(champ) == Championship.Status.IN_PROGRESS
+
     def test_verified_players_still_have_to_confirm(self):
         champ = self._championship(verified_count=2)
         matches = self._play_all(champ)
