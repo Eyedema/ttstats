@@ -333,16 +333,18 @@
         </div>
     </div>
 
+    {% comment %}
+    Mobile drawer. Plain listeners on purpose: production's CSP has no
+    'unsafe-eval', so anything that evaluates markup expressions is dead
+    on the live site while working perfectly in dev.
+
+    Open/close is one class on one element -- `.is-open` -- which is the
+    same contract every other overlay in the app uses. There is no
+    transition to wait on and therefore no timer that can strand the
+    drawer as an invisible tap-blocking layer, which the previous
+    translate-based version needed a 320ms guard for.
+    {% endcomment %}
     <script>
-        // Mobile drawer. Plain listeners on purpose: production's CSP has no
-        // 'unsafe-eval', so anything that evaluates markup expressions is dead
-        // on the live site while working perfectly in dev.
-        //
-        // Open/close is one class on one element -- `.is-open` -- which is the
-        // same contract every other overlay in the app uses. There is no
-        // transition to wait on and therefore no timer that can strand the
-        // drawer as an invisible tap-blocking layer, which the previous
-        // translate-based version needed a 320ms guard for.
         (function () {
             var scrim = document.getElementById('mobile-menu-scrim');
             var panel = document.getElementById('mobile-menu-panel');

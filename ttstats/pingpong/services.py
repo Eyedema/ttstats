@@ -4,8 +4,10 @@ from django.db.models import Case, Value, When
 from django.utils import timezone
 
 from . import live_scoring
+from .cache_utils import invalidate_match_caches
 from .models import (
     ChampionshipEntry,
+    Game,
     LiveLobby,
     LiveScorer,
     Match,
@@ -18,6 +20,53 @@ from .models import (
 def set_match_sides(match, side1_players, side2_players):
     """Replace a match's participants with the given players."""
     _set_sides(match, MatchParticipant, "match", side1_players, side2_players)
+
+
+def replace_games(match, games):
+    """Make ``games`` the match's whole list of games, in one step.
+
+    ``games`` is ``[{"number", "side1", "side2"}]``, already validated by the
+    caller, which must also hold the match's row lock.
+
+    Never do this as a loop over ``Game.save()``: each of those saves the
+    match, so replacing several games passes through states nobody entered.
+    Correcting A, B to B, A in a best of 3 holds B, B for a moment, which
+    declares a winner and asks for confirmations, and ``recompute()`` never
+    clears a winner again. Hence bulk writes, then exactly one
+    ``match.save()`` that sees the finished list.
+
+    Kept rows keep their pk and ``duration_minutes``.
+    """
+    with transaction.atomic():
+        # all_objects, keyed on a match the caller has already authorized.
+        stored = {g.game_number: g for g in Game.all_objects.filter(match=match)}
+        wanted = {g["number"]: (g["side1"], g["side2"]) for g in games}
+
+        removed = [g.pk for number, g in stored.items() if number not in wanted]
+        if removed:
+            Game.all_objects.filter(pk__in=removed).delete()
+
+        added, changed = [], []
+        for number, scores in wanted.items():
+            game = stored.get(number)
+            if game is None:
+                game = Game(match=match, game_number=number)
+                added.append(game)
+            elif (game.team1_score, game.team2_score) != scores:
+                changed.append(game)
+            else:
+                continue
+            game.team1_score, game.team2_score = scores
+            game.set_winner_from_scores()
+        Game.all_objects.bulk_create(added)
+        Game.all_objects.bulk_update(
+            changed, ["team1_score", "team2_score", "winner_side"]
+        )
+
+        match.live_rev += 1
+        match.save()
+        # Bulk writes send no Game post_save, which is what usually does this.
+        invalidate_match_caches(match)
 
 
 def create_live_match(

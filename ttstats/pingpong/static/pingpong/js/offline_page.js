@@ -11,7 +11,7 @@
  *    scoreboards: [{url, title, savedAt, shown}]}  newest first; `shown` is the
  *                                                  time as the banner words it
  *
- * Scoreboards come first ("Live scoreboards you can keep scoring"), then the
+ * Scoreboards come first ("Matches you can keep scoring"), then the
  * snapshots grouped Today / Table / Matches / Players / Other by URL.
  *
  * Fails closed: with no JS, no worker or no answer the page keeps its static
@@ -36,7 +36,7 @@
 
   var LIST_TIMEOUT_MS = 3000;
   var GROUPS = [
-    { key: 'live', label: 'Live scoreboards you can keep scoring' },
+    { key: 'live', label: 'Matches you can keep scoring' },
     { key: 'today', label: 'Today' },
     { key: 'table', label: 'Table' },
     { key: 'matches', label: 'Matches' },

@@ -211,18 +211,21 @@ test.describe('offline scoreboard', () => {
     expect((await read()).applied_seq).toBe(server.applied_seq + 3);
   });
 
-  test('offline, any other page is the browser error, never a cached copy', async ({ page, net }) => {
+  test('offline, any other page is the offline page leading back here, never a cached copy', async ({ page, net }) => {
     const path = await scoreboardPath(page, net);
     await openStartedScoreboard(page, net, path);
     await page.goto(net.origin + '/pingpong/leaderboard/');
     await waitForControl(page);
 
     net.setMode('offline');
-    await expect(page.goto(net.origin + '/pingpong/leaderboard/')).rejects.toThrow();
-    await expect(page.goto(net.origin + '/pingpong/')).rejects.toThrow();
-    // The same network, and the scoreboard still opens: the errors above are
-    // the worker declining, not a test that could never have succeeded.
-    await page.goto(net.origin + path);
+    // The table was open a moment ago, with the snapshots flag off: it must
+    // not come back. The offline page does, because a match is stored.
+    for (const other of ['/pingpong/leaderboard/', '/pingpong/']) {
+      await page.goto(net.origin + other);
+      await expect(page.locator('[data-offline-page]')).toBeVisible();
+      await expect(page).toHaveTitle(/^No connection/);
+    }
+    await page.locator(`a[href="${path}"]`).tap();
     await expect(team1Score(page)).toBeVisible();
   });
 });
@@ -313,5 +316,5 @@ test("a new build deletes the previous build's caches", async ({ page, net }) =>
   const names = await page.evaluate(() => caches.keys());
   expect(names).not.toContain('ttstats-live-ttstats-v2-0000000000-0123456789abcdef');
   expect(names).toContain('not-ours');
-  expect(names.some((name) => /^ttstats-static-ttstats-v5-[0-9a-f]{10}$/.test(name))).toBe(true);
+  expect(names.some((name) => /^ttstats-static-ttstats-v6-[0-9a-f]{10}$/.test(name))).toBe(true);
 });

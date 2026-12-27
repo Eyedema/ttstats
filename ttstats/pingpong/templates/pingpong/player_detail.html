@@ -60,12 +60,14 @@
 
                 <!-- Quick Actions -->
                 <div class="flex flex-row md:flex-col gap-2 w-full md:w-auto">
+                    {% if can_edit %}
                     <a href="{% url 'pingpong:player_edit' player.pk %}"
                         class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
                         {% icon "pencil" css="w-4 h-4" %}
                         <span class="hidden sm:inline">Edit Player</span>
                         <span class="sm:hidden">Edit</span>
                     </a>
+                    {% endif %}
                     <a href="{% url 'pingpong:match_add' %}"
                         class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
                         {% icon "plus" css="w-4 h-4" %}
@@ -487,41 +489,20 @@
                         </td>
                         <td class="px-6 py-4">
                             {% if match.is_double %}
-                                {% if player in match.side1_players %}
                                 <div class="text-sm">
-                                    <span class="font-medium">vs {{ match.side2_label }}</span>
+                                    <span class="font-medium">vs {{ match.opponent_label }}</span>
                                     <div class="text-xs text-muted-foreground mt-1">
-                                        {% for opponent in match.side2_players %}
+                                        {% for opponent in match.opponent_players %}
                                             {% player_link opponent css="hover:underline" label=opponent.name %}{% if not forloop.last %}, {% endif %}
                                         {% endfor %}
                                     </div>
                                     <div class="text-xs text-muted-foreground mt-1">
                                         Partner:
-                                        {% for teammate in match.side1_players %}
-                                            {% if teammate != player %}
-                                                {% player_link teammate css="hover:underline" label=teammate.name %}
-                                            {% endif %}
+                                        {% for teammate in match.partner_players %}
+                                            {% player_link teammate css="hover:underline" label=teammate.name %}
                                         {% endfor %}
                                     </div>
                                 </div>
-                                {% else %}
-                                <div class="text-sm">
-                                    <span class="font-medium">vs {{ match.side1_label }}</span>
-                                    <div class="text-xs text-muted-foreground mt-1">
-                                        {% for opponent in match.side1_players %}
-                                            {% player_link opponent css="hover:underline" label=opponent.name %}{% if not forloop.last %}, {% endif %}
-                                        {% endfor %}
-                                    </div>
-                                    <div class="text-xs text-muted-foreground mt-1">
-                                        Partner:
-                                        {% for teammate in match.side2_players %}
-                                            {% if teammate != player %}
-                                                {% player_link teammate css="hover:underline" label=teammate.name %}
-                                            {% endif %}
-                                        {% endfor %}
-                                    </div>
-                                </div>
-                                {% endif %}
                             {% else %}
                             <div class="flex items-center gap-2 text-sm">
                                 <span class="font-medium">vs</span>
@@ -608,41 +589,20 @@
                 <!-- Opponent & Score -->
                 <div class="flex items-center justify-between mb-3">
                     {% if match.is_double %}
-                        {% if player in match.side1_players %}
                         <div>
-                            <div class="text-xs text-muted-foreground mb-1">vs {{ match.side2_label }}</div>
+                            <div class="text-xs text-muted-foreground mb-1">vs {{ match.opponent_label }}</div>
                             <div class="font-semibold text-sm">
-                                {% for opponent in match.side2_players %}
-                                    <a href="{% url 'pingpong:player_detail' opponent.pk %}" class="hover:underline">{{ opponent.name|truncatechars:15 }}</a>{% if not forloop.last %}, {% endif %}
+                                {% for opponent in match.opponent_players %}
+                                    {% player_link opponent css="hover:underline" label=opponent.name|truncatechars:15 %}{% if not forloop.last %}, {% endif %}
                                 {% endfor %}
                             </div>
                             <div class="text-xs text-muted-foreground mt-0.5">
                                 Partner:
-                                {% for teammate in match.side1_players %}
-                                    {% if teammate != player %}
-                                        <a href="{% url 'pingpong:player_detail' teammate.pk %}" class="hover:underline">{{ teammate.name|truncatechars:15 }}</a>
-                                    {% endif %}
+                                {% for teammate in match.partner_players %}
+                                    {% player_link teammate css="hover:underline" label=teammate.name|truncatechars:15 %}
                                 {% endfor %}
                             </div>
                         </div>
-                        {% else %}
-                        <div>
-                            <div class="text-xs text-muted-foreground mb-1">vs {{ match.side1_label }}</div>
-                            <div class="font-semibold text-sm">
-                                {% for opponent in match.side1_players %}
-                                    <a href="{% url 'pingpong:player_detail' opponent.pk %}" class="hover:underline">{{ opponent.name|truncatechars:15 }}</a>{% if not forloop.last %}, {% endif %}
-                                {% endfor %}
-                            </div>
-                            <div class="text-xs text-muted-foreground mt-0.5">
-                                Partner:
-                                {% for teammate in match.side2_players %}
-                                    {% if teammate != player %}
-                                        <a href="{% url 'pingpong:player_detail' teammate.pk %}" class="hover:underline">{{ teammate.name|truncatechars:15 }}</a>
-                                    {% endif %}
-                                {% endfor %}
-                            </div>
-                        </div>
-                        {% endif %}
                     {% else %}
                     <div>
                         <div class="text-xs text-muted-foreground mb-1">vs</div>

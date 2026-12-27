@@ -62,7 +62,3 @@ class Command(BaseCommand):
         total_matches = matches.filter(is_confirmed=True).count()
         cache.set(f'{prefix}dashboard_total_matches', total_matches, 600)
         self.stdout.write(f'    Total confirmed matches: {total_matches}')
-
-        recent_matches = list(matches.order_by("-date_played")[:5])
-        cache.set(f'{prefix}dashboard_recent_matches', recent_matches, 300)
-        self.stdout.write(f'    Recent matches: {len(recent_matches)}')

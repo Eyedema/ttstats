@@ -770,10 +770,20 @@ class TestMonitorUpsert:
         config = bodies[0]["monitor_config"]
         assert config["schedule"] == {"type": "crontab", "value": "45 2 * * *"}
         assert config["timezone"] == "UTC"
-        assert bodies[-1] == {}
+        assert bodies[-1] == {"status": "ok"}
         # Same schedule as the crontab line.
         cron = (REPO / "deploy" / "cron" / "ttstats.cron").read_text()
         assert "45  2  *   *   *    /root/ttstats/deploy/backup/backup.sh" in cron
+
+    def test_status_is_in_every_json_body(self, env):
+        """KAN-117: with a JSON body Sentry ignores `?status=` and answers 422
+        when `status` is missing from the body."""
+        assert env.backup().returncode == 0
+        assert env.drill().returncode == 0
+        assert env.backup(FAKE_FAIL="age").returncode != 0
+        assert [b["status"] for b in self._bodies(env)] == [
+            "in_progress", "ok", "in_progress", "ok", "in_progress", "error",
+        ]
 
     def test_drill_in_progress_carries_the_monthly_schedule(self, env):
         env.backup()

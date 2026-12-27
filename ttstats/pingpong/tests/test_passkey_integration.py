@@ -75,3 +75,24 @@ class TestPasskeyIntegration:
             client.get(page)  # Navigate to page
             response = client.get(reverse('pingpong:passkey_management'))
             assert response.status_code == 200
+
+
+@pytest.mark.django_db
+class TestCeremonyEndpointsAnswerBrowsers:
+    """Sentry PINGPONG-9: a crawler GETs these POST-only URLs with a browser
+    Accept header. DRF then tried its HTML renderer, whose template is not
+    installed, and the 405 became a 500."""
+
+    @pytest.mark.parametrize('name', [
+        'credential-registration-begin',
+        'credential-registration-complete',
+        'credential-authentication-begin',
+        'credential-authentication-complete',
+    ])
+    def test_a_browser_get_is_a_json_405(self, client, name):
+        response = client.get(
+            reverse(f'otp_webauthn:{name}'),
+            headers={'accept': 'text/html,application/xhtml+xml,*/*;q=0.8'},
+        )
+        assert response.status_code == 405
+        assert response['Content-Type'] == 'application/json'
