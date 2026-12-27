@@ -450,7 +450,7 @@ class TestLiveScorerMigration:
         live, umpired, finished, p2, umpire = self._world()
 
         _migrate_to(LIVE_SCORER)
-        from pingpong.models import LiveScorer, Match
+        from pingpong.models import LiveScorer
 
         assert "live_rev" in _columns("pingpong_match")
         row = LiveScorer.objects.get(match_id=live)
@@ -477,4 +477,10 @@ class TestLiveScorerMigration:
 
         _migrate_to(LIVE_SCORER)
         assert LiveScorer.objects.get(match_id=live).applied_seq == 7
-        assert Match.all_objects.get(pk=live).live_rev == 0
+        # Not the real Match: it has columns that later migrations add.
+        match = (
+            MigrationExecutor(connection)
+            .loader.project_state((APP, LIVE_SCORER))
+            .apps.get_model(APP, "Match")
+        )
+        assert match._base_manager.get(pk=live).live_rev == 0

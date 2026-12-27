@@ -1,8 +1,9 @@
 """Write-side helpers shared by the match/scheduled-match views."""
 import logging
+from datetime import timedelta
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Value, When
+from django.db.models import Case, Q, Value, When
 from django.utils import timezone
 
 from . import live_scoring
@@ -21,6 +22,9 @@ from .models import (
 
 
 logger = logging.getLogger(__name__)
+
+# A second "Rematch" on the same match within this window is a double tap.
+REMATCH_WINDOW = timedelta(minutes=2)
 
 
 def confirm_as_participant(match, player) -> bool:
@@ -134,6 +138,55 @@ def create_live_match(
             last_seen_at=timezone.now(),
         )
     return match
+
+
+def create_rematch(source, *, by, live):
+    """Start the same match again: same sides, format and location, played now.
+
+    The caller has checked that ``by`` played in ``source`` and that
+    ``source.is_rematchable``. ``live`` is ignored for doubles, which cannot
+    be scored live. The club is stamped from the viewer by ``ClubStampedMixin``.
+
+    Tapping twice returns the first rematch while it has no games. Another
+    player's *live* rematch is not reused, because only its scorer can open
+    the scoreboard; a non-live one is, because either player can record it.
+    """
+    with transaction.atomic():
+        # Serializes concurrent taps: the second one waits here, then finds
+        # the first one's match. all_objects throughout, keyed on a match the
+        # caller already authorized: the default manager hides live matches.
+        Match.all_objects.select_for_update().get(pk=source.pk)
+        recent = (
+            Match.all_objects.filter(
+                Q(scorekeeper=by) | Q(scorekeeper__isnull=True),
+                rematch_of=source,
+                created_at__gte=timezone.now() - REMATCH_WINDOW,
+                games__isnull=True,
+            )
+            .order_by("-created_at")
+            .first()
+        )
+        if recent is not None:
+            return recent
+
+        match = Match(
+            rematch_of=source,
+            is_double=source.is_double,
+            match_type=source.match_type,
+            best_of=source.best_of,
+            location=source.location,
+        )
+        # sides(), not side1_players: that one goes through the club-scoped
+        # Player manager and would silently drop a player who changed club.
+        side1, side2 = source.sides()
+        if live and not source.is_double:
+            return create_live_match(
+                match, scorekeeper=by, side1_players=side1, side2_players=side2
+            )
+        match.save()
+        set_match_sides(match, side1, side2)
+        match.save()  # recompute now that the sides exist
+        return match
 
 
 def open_lobby(host, *, best_of, location=None, open_to_club=True):

@@ -186,6 +186,7 @@ URL_EXPECTATIONS = {
     "player_edit": ("detail", "player"),
     "match_detail": ("detail", "match"),
     "match_edit": ("detail", "match"),
+    "match_rematch": ("detail", "match"),
     "game_add": ("detail", "match"),
     "match_games": ("detail", "match"),
     # GET here; its POST writes games (test_match_games.py::TestAnotherClubsMatch).
@@ -250,6 +251,7 @@ POST_ONLY = {
     "championship_register",
     "championship_unregister",
     "championship_start",
+    "match_rematch",
     "live_start",
     "live_point",
     "live_side_switch",
