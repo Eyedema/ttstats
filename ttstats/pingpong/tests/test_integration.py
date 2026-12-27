@@ -4,7 +4,8 @@ CLAUDE.md mandates these flows. Some are covered elsewhere --
 scheduled-match conversion in test_scheduled_match_conversion.py's
 TestConversionIntegration, head-to-head in test_views.py's TestHeadToHead*
 classes, club invites in test_club_invites.py -- so this module carries
-registration, the singles and doubles lifecycles and the season lifecycle.
+registration, the singles and doubles lifecycles, between-games recording,
+rematches and the season lifecycle.
 
 The point of these is different from the unit tests around them: each one
 walks the whole path a user actually takes, through real view calls, so a
@@ -38,7 +39,9 @@ from pingpong.models import (
 from .conftest import (
     ClubFactory,
     ClubMembershipFactory,
+    GameFactory,
     LocationFactory,
+    MatchFactory,
     PlayerFactory,
     SeasonFactory,
     UserFactory,
@@ -477,6 +480,95 @@ class TestBetweenGamesIntegration:
         # 4. Rated once each.
         rated = RatingChange.objects.filter(match=match, rating__season=None)
         assert sorted(rated.values_list("player_id", flat=True)) == sorted([ann.pk, bob.pk])
+
+
+# ---------------------------------------------------------------------------
+# Rematch: the same two players again, scored either way (KAN-120)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestRematchIntegration:
+    @pytest.fixture
+    def pair(self):
+        """Two verified players and the match Ann just won 2-0, unconfirmed."""
+        ann, bob = _player("Ann Ace", username="ann"), _player("Bob Block", username="bob")
+        first = MatchFactory(player1=ann, player2=bob, best_of=3, location=LocationFactory())
+        GameFactory(match=first, game_number=1)
+        GameFactory(match=first, game_number=2)
+        return ann, bob, first
+
+    @staticmethod
+    def _record(client, user, match):
+        """Bob wins 2-0 in the between-games recorder, sent on Finish."""
+        resp = client.post(reverse("pingpong:match_games_sync", args=[match.pk]), {
+            "user_id": user.pk, "base_rev": match.live_rev, "base_games": [],
+            "games": [{"number": n, "side1": 7, "side2": 11} for n in (1, 2)],
+            "finish": True,
+        }, content_type="application/json")
+        assert resp.status_code == 200
+
+    @staticmethod
+    def _score_live(client, user, match):
+        """Pick the server, then Bob takes every point of two games."""
+        def post(name, body):
+            resp = client.post(
+                reverse(f"pingpong:{name}", args=[match.pk]), body,
+                content_type="application/json",
+            )
+            assert resp.status_code == 200
+
+        post("live_start", {"initial_server": "team1", "seq": 1})
+        for seq in range(2, 24):
+            post("live_point", {"side": "team2", "seq": seq})
+
+    @pytest.mark.parametrize("button, page, score", [
+        ("games", "match_games", "_record"),
+        ("live", "live_scoreboard", "_score_live"),
+    ])
+    def test_confirm_rematch_score_confirm_rate(self, pair, button, page, score):
+        ann, bob, first = pair
+        client, bobs = _login(ann.user), _login(bob.user)
+
+        # 1. Both agree on the first match, which rates it.
+        for phone in (client, bobs):
+            phone.post(reverse("pingpong:match_confirm", args=[first.pk]))
+        ann_before, bob_before = _all_time(ann, "singles"), _all_time(bob, "singles")
+        assert ann_before > 1500 > bob_before
+
+        # 2. The match page offers the button; pressing it opens the new match.
+        url = reverse("pingpong:match_rematch", args=[first.pk])
+        body = client.get(reverse("pingpong:match_detail", args=[first.pk])).content.decode()
+        assert f'action="{url}"' in body and f'name="{button}"' in body
+        resp = client.post(url, {button: "1"})
+        match = Match.all_objects.get(rematch_of=first)
+        assert resp.url == reverse(f"pingpong:{page}", args=[match.pk])
+        assert client.get(resp.url).status_code == 200
+        assert match.is_live == (button == "live")
+        assert match.sides() == ([ann], [bob])
+        assert (match.best_of, match.location) == (3, first.location)
+
+        # 3. Bob wins it. Finishing confirms for Ann, whose phone it is.
+        getattr(self, score)(client, ann.user, match)
+        match.refresh_from_db()
+        assert match.winner_side == Side.TWO and not match.is_live
+        assert not match.is_confirmed
+        assert not RatingChange.objects.filter(match=match).exists()
+
+        # 4. Bob confirms, and the second match moves both ratings back.
+        bobs.post(reverse("pingpong:match_confirm", args=[match.pk]))
+        match.refresh_from_db()
+        assert match.is_confirmed
+        rated = RatingChange.objects.filter(match=match, rating__season=None)
+        assert sorted(rated.values_list("player_id", flat=True)) == sorted([ann.pk, bob.pk])
+        assert _all_time(ann, "singles") < ann_before
+        assert _all_time(bob, "singles") > bob_before
+
+        # 5. Today now offers the newest match, to both of them.
+        for phone, theirs in ((client, (0, 2)), (bobs, (2, 0))):
+            card = phone.get(reverse("pingpong:dashboard")).context["play_again"]
+            assert card["match"] == match
+            assert (card["my_score"], card["their_score"]) == theirs
 
 
 # ---------------------------------------------------------------------------
