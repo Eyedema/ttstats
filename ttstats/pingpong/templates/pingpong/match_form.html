@@ -1,11 +1,24 @@
 {% extends "pingpong/base.html" %}
 {% load static %}
-{% load icon_tags feature_tags %}
+{% load icon_tags feature_tags player_tags %}
 
+{% block title %}{% if object %}Edit match{% else %}New match{% endif %} - TTStats{% endblock %}
+{% block nav_title %}{% if object %}Edit match{% else %}New match{% endif %}{% endblock %}
 
-{% block title %}{% if object %}Edit Match{% else %}Record New Match{% endif %} - Table Tennis Tracker{% endblock %}
-{% block nav_title %}New match{% endblock %}
+{% comment %}
+New match, and editing one (KAN-178).
 
+You start a match standing at the table, so only the opponent, the format and
+one red button come first: the way of scoring already chosen on Play. The rest
+is remembered from the last match (KAN-129) and folded into one line that says
+what it holds.
+
+The folded part is <details>, so it needs no script. A browser cannot focus a
+field inside closed <details>: its own validation would refuse the save and
+show nothing. So the form is `novalidate` as rendered (the server answers with
+the section open), and the script turns validation back on together with the
+code that opens the section first.
+{% endcomment %}
 
 {% block extra_css %}
 <!-- Tom Select CSS -->
@@ -116,374 +129,222 @@
 
 
 {% block content %}
-<div class="max-w-3xl mx-auto space-y-6">
-    <!-- Back button -->
+<div class="mx-auto max-w-3xl space-y-4">
+  {% if object %}
+  <a href="{% url 'pingpong:match_detail' object.pk %}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" %}
+    Match
+  </a>
+  {% elif not user_player %}
+  <div class="surface flex items-start gap-3 p-4">
+    {% icon "circle-alert" size="md" css="flex-none text-destructive" %}
     <div>
-        <a href="{% if object %}{% url 'pingpong:match_detail' object.pk %}{% else %}{% url 'pingpong:match_list' %}{% endif %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline min-h-[44px]">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to {% if object %}Match{% else %}Matches{% endif %}
-        </a>
+      <p class="text-heading">No player profile</p>
+      <p class="mt-1 text-sm text-muted-foreground">You need a player profile to create matches. Please contact an administrator.</p>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if is_complete %}
+  <section>
+    {% include 'pingpong/_section.html' with title="Result" %}
+    <p class="text-heading">{{ object.side1_label }} vs {{ object.side2_label }}</p>
+    <p class="mt-1 text-sm"><span class="n">{{ object.team1_score }}–{{ object.team2_score }}</span> · {{ object.winner_label }} won</p>
+    <p class="mt-1 text-sm text-muted-foreground">{{ object.date_played|date:"D j M Y H:i" }} · {{ object.get_match_type_display }} · Best of {{ object.best_of }}</p>
+    <p class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+      {% icon "lock" size="sm" css="flex-none" %}
+      The match is over, so only the location and notes can change.
+    </p>
+  </section>
+  {% elif object %}
+  <div>
+    <p class="text-heading">{{ object.side1_label }} vs {{ object.side2_label }}</p>
+    <p class="mt-1 text-sm text-muted-foreground">{% if object.is_double %}Doubles{% else %}Singles{% endif %}</p>
+  </div>
+  {% endif %}
+
+  <form method="post" class="space-y-4" novalidate
+        hx-post="{% url 'pingpong:match_validate' %}"
+        hx-trigger="change"
+        hx-target="#form-errors"
+        hx-swap="outerHTML">
+    {% csrf_token %}
+
+    {% if is_complete %}
+    {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
+    <div>{% include 'pingpong/_section.html' with title="Place and notes" %}</div>
+    {% include 'pingpong/_field.html' with field=form.location badge="Optional" %}
+    {% include 'pingpong/_field.html' with field=form.notes badge="Optional" %}
+    {% else %}
+
+    {% if not object %}
+    <div class="grid gap-4 md:grid-cols-2">
+      {% if is_staff %}
+      {% include 'pingpong/_field.html' with field=form.player1 label="Player 1" %}
+      {% elif user_player %}
+      {# Text, not a field: the server ignores a posted player1 from a member. #}
+      <div class="flex items-center gap-3 self-end" data-you>
+        {% include 'pingpong/_player_tile.html' with player=user_player only %}
+        <p class="min-w-0">
+          <span class="block truncate text-heading">{{ user_player.name }}</span>
+          <span class="block text-xs text-muted-foreground">You</span>
+        </p>
+      </div>
+      {% endif %}
+
+      {# Not _field.html: in doubles player 2 is the partner. #}
+      <div class="space-y-2 {{ form.player2.css_classes }}">
+        <label class="block text-sm font-medium leading-none" for="id_player2">
+          <span class="singles-only{% if show_doubles %} hidden{% endif %}">Opponent</span>
+          <span class="doubles-only{% if not show_doubles %} hidden{% endif %}">Partner</span>
+          <span class="text-destructive">*</span>
+        </label>
+        {{ form.player2 }}
+        {% for error in form.player2.errors %}
+        <p class="text-xs md:text-sm text-destructive">{{ error }}</p>
+        {% endfor %}
+      </div>
     </div>
 
-    <!-- Permission Info Banner (for non-staff users creating new matches) -->
-    {% if not object and not is_staff and user_player %}
-    <div class="rounded-lg border-l-4 border-primary bg-primary/10 p-4">
-        <div class="flex items-start gap-3">
-            {% icon "info" css="w-5 h-5 text-primary mt-0.5 flex-shrink-0" %}
-            <div>
-                <p class="text-sm font-semibold text-primary mb-1">
-                    Creating match as: {{ user_player.name }}
-                </p>
-                <p class="text-xs text-muted-foreground">
-                    You are automatically set as <strong><span class="singles-only">Player 1</span><span class="doubles-only hidden">Player 1 (Team 1)</span></strong>. Select your opponent<span class="doubles-only hidden">s</span> as Player 2<span class="doubles-only hidden"> (Team 1), Player 3 & 4 (Team 2)</span>.
-                    You cannot create matches for other players.
-                </p>
-            </div>
-        </div>
-    </div>
-    {% elif not object and not user_player %}
-    <div class="rounded-lg border-l-4 border-destructive bg-destructive/10 p-4">
-        <div class="flex items-start gap-3">
-            {% icon "circle-alert" css="w-5 h-5 text-destructive mt-0.5 flex-shrink-0" %}
-            <div>
-                <p class="text-sm font-semibold text-destructive mb-1">
-                    No Player Profile Found
-                </p>
-                <p class="text-xs text-muted-foreground">
-                    You need a player profile to create matches. Please contact an administrator.
-                </p>
-            </div>
-        </div>
+    <div class="grid gap-4 md:grid-cols-2 doubles-only{% if not show_doubles %} hidden{% endif %}" data-doubles-players>
+      {% include 'pingpong/_field.html' with field=form.player3 label="First opponent" %}
+      {% include 'pingpong/_field.html' with field=form.player4 label="Second opponent" %}
     </div>
     {% endif %}
 
-    <!-- Form Card -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-4 md:p-6">
-            <!-- Header -->
-            <div class="flex items-center gap-4 mb-6 pb-6 border-b">
-                <div class="w-12 h-12 md:w-14 md:h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0">
-                    {% if object %}
-                    {% icon "pencil" css="w-5 h-5 md:w-6 md:h-6" %}
-                    {% else %}
-                    {% icon "clipboard-list" css="w-5 h-5 md:w-6 md:h-6" %}
-                    {% endif %}
-                </div>
-                <div>
-                    <h2 class="text-xl md:text-2xl font-bold">
-                        {% if object %}Edit Match{% else %}Record New Match{% endif %}
-                    </h2>
-                    <p class="text-xs md:text-sm text-muted-foreground">
-                        {% if object %}Update match details{% else %}Add a new table tennis match to the records{% endif %}
-                    </p>
-                </div>
-            </div>
-
-
-            <!-- Warning for completed matches -->
-            {% if is_complete %}
-            <div class="rounded-lg border border-warning/20 bg-warning/5 p-4 mb-6">
-                <div class="flex items-start gap-3">
-                    {% icon "lock" css="w-5 h-5 text-warning flex-shrink-0" %}
-                    <div class="text-warning">
-                        <p class="font-semibold text-sm md:text-base">This match is complete</p>
-                        <p class="text-xs md:text-sm mt-1">You can only edit the location and notes. Player and match details are locked.</p>
-                    </div>
-                </div>
-            </div>
-
-
-            <!-- Display Read-Only Match Info -->
-            <div class="space-y-4 mb-6 p-4 bg-muted/30 rounded-lg">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <p class="text-xs md:text-sm font-medium text-muted-foreground mb-1">Players</p>
-                        <p class="font-semibold text-sm md:text-base">{{ object.side1_label }} vs {{ object.side2_label }}</p>
-                    </div>
-                    <div>
-                        <p class="text-xs md:text-sm font-medium text-muted-foreground mb-1">Final Score</p>
-                        <p class="font-semibold text-sm md:text-base">{{ object.team1_score }} - {{ object.team2_score }}</p>
-                    </div>
-                    <div>
-                        <p class="text-xs md:text-sm font-medium text-muted-foreground mb-1">Date Played</p>
-                        <p class="font-semibold text-sm md:text-base">{{ object.date_played|date:"F d, Y H:i" }}</p>
-                    </div>
-                    <div>
-                        <p class="text-xs md:text-sm font-medium text-muted-foreground mb-1">Match Type</p>
-                        <p class="font-semibold text-sm md:text-base">{{ object.get_match_type_display }} • Best of {{ object.best_of }}</p>
-                    </div>
-                    <div class="sm:col-span-2">
-                        <p class="text-xs md:text-sm font-medium text-muted-foreground mb-1">Winner</p>
-                        <p class="font-semibold text-sm md:text-base text-success flex items-center gap-1">
-                            {% icon "trophy" css="w-4 h-4" %}
-                            {{ object.winner_label }}
-                        </p>
-                    </div>
-                </div>
-            </div>
-            {% endif %}
-
-
-            <!-- Display form errors if any -->
-            {% if form.non_field_errors %}
-            <div class="rounded-lg border border-destructive bg-destructive/10 p-4 mb-6">
-                <div class="flex items-start gap-3">
-                    {% icon "circle-alert" css="w-5 h-5 text-destructive flex-shrink-0" %}
-                    <span class="font-medium text-sm text-destructive">{{ form.non_field_errors }}</span>
-                </div>
-            </div>
-            {% endif %}
-
-
-            <!-- Form -->
-            <form method="post" class="space-y-6"
-                  hx-post="{% url 'pingpong:match_validate' %}"
-                  hx-trigger="change"
-                  hx-target="#form-errors"
-                  hx-swap="outerHTML">
-                {% csrf_token %}
-
-                {# Live validation feedback, from MatchForm.clean() itself. #}
-                {% include 'pingpong/_form_errors.html' %}
-                {% if not is_complete %}
-                <!-- Match type section -->
-                {% include 'pingpong/_field.html' with field=form.is_double label="Single/Double match" %}
-
-                <!-- Players Section -->
-                <div class="space-y-4">
-                    <h3 class="text-base md:text-lg font-semibold flex items-center gap-2">
-                        {% icon "users" css="w-5 h-5" %}
-                        Players
-                    </h3>
-
-
-                    <!-- Team 1 -->
-                    <div class="space-y-2">
-                        <p class="text-sm font-medium text-primary doubles-only hidden">Team 1</p>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <!-- Player 1 Field -->
-                            <div class="space-y-2 {{ form.player1.css_classes }}">
-                                <label class="text-sm font-medium leading-none" for="id_player1">
-                                    Player 1
-                                    {% if not is_staff %}<span class="text-muted-foreground text-xs">(You)</span>{% endif %}
-                                    <span class="text-muted-foreground text-xs doubles-only hidden">(Team 1)</span>
-                                    <span class="text-destructive">*</span>
-                                </label>
-                                {{ form.player1 }}
-                                {% for error in form.player1.errors %}
-                                <p class="text-xs md:text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                            </div>
-
-                            <!-- Player 2 Field -->
-                            <div class="space-y-2 {{ form.player2.css_classes }}">
-                                <label class="text-sm font-medium leading-none" for="id_player2">
-                                    Player 2
-                                    {% if not is_staff %}<span class="text-muted-foreground text-xs singles-only">(Opponent)</span>{% endif %}
-                                    <span class="text-muted-foreground text-xs doubles-only hidden">(Team 1)</span>
-                                    <span class="text-destructive">*</span>
-                                </label>
-                                {{ form.player2 }}
-                                {% for error in form.player2.errors %}
-                                <p class="text-xs md:text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Team 2 -->
-                    <div class="space-y-2 doubles-only hidden">
-                        <p class="text-sm font-medium text-primary">Team 2</p>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <!-- Player 3 Field -->
-                            <div class="space-y-2 {{ form.player3.css_classes }}">
-                                <label class="text-sm font-medium leading-none" for="id_player3">
-                                    Player 3
-                                    {% if not is_staff %}<span class="text-muted-foreground text-xs">(Opponent)</span>{% endif %}
-                                    <span class="text-destructive doubles-required hidden">*</span>
-                                </label>
-                                {{ form.player3 }}
-                                {% for error in form.player3.errors %}
-                                <p class="text-xs md:text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                            </div>
-
-                            <!-- Player 4 Field -->
-                            <div class="space-y-2 {{ form.player4.css_classes }}">
-                                <label class="text-sm font-medium leading-none" for="id_player4">
-                                    Player 4
-                                    {% if not is_staff %}<span class="text-muted-foreground text-xs">(Opponent)</span>{% endif %}
-                                    <span class="text-destructive doubles-required hidden">*</span>
-                                </label>
-                                {{ form.player4 }}
-                                {% for error in form.player4.errors %}
-                                <p class="text-xs md:text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="border-t"></div>
-
-
-                <!-- Match Details Section -->
-                <div class="space-y-4">
-                    <h3 class="text-base md:text-lg font-semibold flex items-center gap-2">
-                        {% icon "file-text" css="w-5 h-5" %}
-                        Match Details
-                    </h3>
-
-
-                    <!-- Date Played Field -->
-                    {% include 'pingpong/_field.html' with field=form.date_played %}
-
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <!-- Match Type Field -->
-                        {% include 'pingpong/_field.html' with field=form.match_type %}
-
-
-                        <!-- Best Of Field -->
-                        {% include 'pingpong/_field.html' with field=form.best_of %}
-                    </div>
-                </div>
-
-
-                <div class="border-t"></div>
-                {% endif %}
-
-
-                <!-- Location and Notes (always editable) -->
-                <div class="space-y-4">
-                    {% if is_complete %}
-                    <h3 class="text-base md:text-lg font-semibold flex items-center gap-2">
-                        {% icon "pencil" css="w-5 h-5" %}
-                        Editable Details
-                    </h3>
-                    {% else %}
-                    <h3 class="text-base md:text-lg font-semibold flex items-center gap-2">
-                        {% icon "map-pin" css="w-5 h-5" %}
-                        Additional Details
-                    </h3>
-                    {% endif %}
-
-
-                    <!-- Location Field -->
-                    {% include 'pingpong/_field.html' with field=form.location badge="Optional" %}
-
-
-                    <!-- Notes Field -->
-                    {% include 'pingpong/_field.html' with field=form.notes badge="Optional" %}
-                </div>
-
-
-                <div class="border-t pt-6"></div>
-
-                {% if not object %}
-                {% feature_enabled "shared_scoring" as shared_scoring_on %}
-                {% if shared_scoring_on %}
-                {# KAN-157: only "Score live with a shared link" reads it. Checked by default; unchecked posts nothing = off. #}
-                <label class="singles-only flex items-start gap-3 cursor-pointer" data-testid="lobby-open-to-club">
-                    <input type="checkbox" name="open_to_club" value="1" checked
-                        class="mt-0.5 w-5 h-5 rounded border-input text-primary focus:ring-ring">
-                    <span class="text-sm">
-                        <span class="block font-medium">Let anyone in the club join</span>
-                        <span class="block text-muted-foreground">With a shared link, your match also shows on clubmates' Today, so they can join without scanning.</span>
-                    </span>
-                </label>
-                {% endif %}
-                {% endif %}
-
-
-                <!-- Form Actions -->
-                {% if object %}
-                <div class="flex flex-col sm:flex-row gap-3 sm:justify-end">
-                    <a href="{% url 'pingpong:match_detail' object.pk %}" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
-                        {% icon "x" css="w-4 h-4" %}
-                        Cancel
-                    </a>
-                    <button type="submit" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
-                        {% icon "check" css="w-4 h-4" %}
-                        Update Match
-                    </button>
-                </div>
-                {% else %}
-                <div class="space-y-4" data-testid="match-form-actions">
-                    <h3 class="text-base md:text-lg font-semibold">How do you want to keep score?</h3>
-                    {# A grid, not a row: the labels are wider than the card side by side. The first button is the one Enter in a field presses. #}
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-5">
-                        {% if not games_mode %}{% include 'pingpong/_match_action.html' with key="create" label="Create match" icon="clipboard-list" help="Just save the match. Add the game scores later from its page, for example if you have already played." %}{% endif %}
-                        {% include 'pingpong/_match_action.html' with key="games" name="start_games" label="Start match" icon="play" primary=games_mode help="You are about to play. Tap in each game's final score between games." %}
-                        {# Live scoring is singles only: form_valid ignores start_live for doubles. #}
-                        {% include 'pingpong/_match_action.html' with key="live" name="start_live" label="Score live" icon="zap" primary=games_mode|yesno:",1" singles_only=True help="Point by point on this phone, best with someone else keeping score." %}
-                        {% if shared_scoring_on %}
-                        {# KAN-151: no opponent needed, so it skips browser validation of the empty Player 2. #}
-                        {% url 'pingpong:live_lobby_create' as lobby_create_url %}
-                        {% include 'pingpong/_match_action.html' with key="shared" formaction=lobby_create_url testid="score-shared" label="Score live with a shared link" icon="smartphone" singles_only=True help="Point by point on two phones. Your opponent joins with a link or QR code, so you don't need to pick them here." %}
-                        {% endif %}
-                        {% if games_mode %}{% include 'pingpong/_match_action.html' with key="create" label="Create match" icon="clipboard-list" help="Just save the match. Add the game scores later from its page, for example if you have already played." %}{% endif %}
-                    </div>
-                    <a href="{% url 'pingpong:match_list' %}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-3 text-sm font-medium hover:bg-secondary transition-colors min-h-[48px]">
-                        {% icon "x" css="w-4 h-4" %}
-                        Cancel
-                    </a>
-                </div>
-                {% endif %}
-            </form>
-        </div>
+    <div class="grid grid-cols-2 gap-4">
+      {% if not object %}{% include 'pingpong/_field.html' with field=form.is_double label="Format" %}{% endif %}
+      {% include 'pingpong/_field.html' with field=form.best_of label="Length" %}
     </div>
 
+    {# Live validation feedback, from MatchForm.clean() itself. #}
+    {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
 
-    <!-- Help Card -->
-    <div class="rounded-lg border border-primary/20 bg-primary/5 p-4">
-        <div class="flex gap-3">
-            {% icon "info" css="w-5 h-5 text-primary flex-shrink-0" %}
-            <div>
-                <h3 class="font-semibold text-sm mb-1">Quick Tips</h3>
-                <ul class="text-xs md:text-sm text-muted-foreground space-y-1 list-disc list-inside">
-                    {% if is_complete %}
-                    <li>This match is complete - only location and notes can be edited</li>
-                    <li>To modify player or match details, you'll need to delete and recreate the match</li>
-                    <li>All game scores and statistics are preserved</li>
-                    {% elif not is_staff and not object %}
-                    <li>You are automatically set as Player 1 in matches you create</li>
-                    <li>Select your opponent from the Player 2 dropdown</li>
-                    <li>The winner will be automatically determined based on game results</li>
-                    {% else %}
-                    <li>Select two different players for the match</li>
-                    {% if object %}<li>Add individual game scores from the match detail page</li>{% endif %}
-                    <li>The winner will be automatically determined based on game results</li>
-                    <li>Best of 3 means first to win 2 games wins the match</li>
-                    {% endif %}
-                </ul>
-            </div>
-        </div>
+    <details class="surface" data-match-details data-today="{{ today|date:'Y-m-d' }}"{% if details_open %} open{% endif %}>
+      <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold">
+        <span class="min-w-0"><span class="sr-only">Details: </span><span data-details-summary>{{ details_summary }}</span></span>
+        {% icon "chevron-down" size="sm" css="flex-none text-muted-foreground" %}
+      </summary>
+      <div class="space-y-4 border-t border-court-line p-3">
+        {% include 'pingpong/_field.html' with field=form.date_played %}
+        {% include 'pingpong/_field.html' with field=form.match_type %}
+        {% include 'pingpong/_field.html' with field=form.location badge="Optional" %}
+        {% include 'pingpong/_field.html' with field=form.notes badge="Optional" %}
+      </div>
+    </details>
+    {% endif %}
+
+    {% if object %}
+    <div class="grid gap-3 sm:grid-cols-2">
+      <button type="submit" class="btn-paddle w-full bg-paddle-600">
+        {% icon "check" size="sm" css="flex-none" %}
+        Save changes
+      </button>
+      <a href="{% url 'pingpong:match_detail' object.pk %}" class="btn-ghost w-full">
+        {% icon "x" size="sm" css="flex-none" %}
+        Cancel
+      </a>
     </div>
+    {% else %}
+    {% feature_enabled "shared_scoring" as shared_scoring_on %}
+    <div class="space-y-4" data-testid="match-form-actions">
+      {# The first button is the one Enter in a field presses. #}
+      {% if main_action == "games" %}{% include 'pingpong/_match_action.html' with key="games" name="start_games" label="Start match" icon="play" primary=True help="Tap in each game's final score between games." %}
+      {# Live scoring is singles only: form_valid ignores start_live for doubles. #}
+      {% elif main_action == "live" %}{% include 'pingpong/_match_action.html' with key="live" name="start_live" label="Score live" icon="zap" primary=True singles_only=True help="Point by point on this phone, best with someone else keeping score." %}
+      {% else %}{% include 'pingpong/_match_action.html' with key="create" label="Create match" icon="clipboard-list" primary=True help="Just save the match. Add the game scores later from its page, for example if you have already played." %}{% endif %}
+
+      <div>
+        {% include 'pingpong/_section.html' with title="Other ways to start" %}
+        {# A grid, not a row: the labels are wider than the page side by side. #}
+        <div class="grid gap-x-4 gap-y-5 sm:grid-cols-2">
+          {% if main_action != "games" %}{% include 'pingpong/_match_action.html' with key="games" name="start_games" label="Start match" icon="play" help="You are about to play. Tap in each game's final score between games." %}{% endif %}
+          {% if main_action != "live" %}{% include 'pingpong/_match_action.html' with key="live" name="start_live" label="Score live" icon="zap" singles_only=True help="Point by point on this phone, best with someone else keeping score." %}{% endif %}
+          {% if shared_scoring_on %}
+          <div class="singles-only space-y-2">
+            {# KAN-151: no opponent needed, so it skips browser validation of the empty opponent. #}
+            {% url 'pingpong:live_lobby_create' as lobby_create_url %}
+            {% include 'pingpong/_match_action.html' with key="shared" formaction=lobby_create_url testid="score-shared" label="Score live with a shared link" icon="smartphone" help="Point by point on two phones. Your opponent joins with a link or QR code, so you don't need to pick them here." %}
+            {# KAN-157: only the shared link reads it. Checked by default; unchecked posts nothing = off. #}
+            <label class="flex min-h-[44px] cursor-pointer items-start gap-3 py-2" data-testid="lobby-open-to-club">
+              <input type="checkbox" name="open_to_club" value="1" checked class="mt-0.5 h-5 w-5 flex-none">
+              <span class="text-sm">
+                <span class="block font-medium">Let anyone in the club join</span>
+                <span class="block text-xs text-muted-foreground">The match also shows on clubmates' Today, so they can join without scanning.</span>
+              </span>
+            </label>
+          </div>
+          {% endif %}
+          {% if main_action != "create" %}{% include 'pingpong/_match_action.html' with key="create" label="Create match" icon="clipboard-list" help="Just save the match. Add the game scores later from its page, for example if you have already played." %}{% endif %}
+        </div>
+      </div>
+
+      <a href="{% url 'pingpong:match_list' %}" class="btn-quiet w-full">
+        {% icon "x" size="sm" css="flex-none" %}
+        Cancel
+      </a>
+    </div>
+    {% endif %}
+  </form>
 </div>
 
-<!-- Tom Select JS -->
-<script src="{% static 'pingpong/js/vendor/tom-select.complete.min.js' %}"></script>
-
+{% if not is_complete %}
+{% if not object %}<script src="{% static 'pingpong/js/vendor/tom-select.complete.min.js' %}"></script>{% endif %}
 <script>
     // Presentation only. Every rule about who may play whom lives in
     // MatchForm.clean(); the server reports on it through the hx-post above.
     document.addEventListener('DOMContentLoaded', function () {
-        const isDoubleSelect = document.getElementById('id_is_double');
-        const singlesFields = document.querySelectorAll('.singles-only');
-        const doublesFields = document.querySelectorAll('.doubles-only');
-        const doublesRequired = document.querySelectorAll('.doubles-required');
-        const doublesPlayers = Array.from(document.querySelectorAll('#id_player3, #id_player4'))
+        const details = document.querySelector('[data-match-details]');
+        const form = details.closest('form');
+        const field = (name) => form.elements[name];
+
+        // --- The folded section --------------------------------------------
+        // Open it before the browser validates, or it refuses the save over a
+        // field it cannot show. A click, not `invalid`: Enter clicks the first
+        // button too, and htmx fires `invalid` on every change.
+        form.addEventListener('click', function (event) {
+            const button = event.target.closest('button[type="submit"]');
+            if (button && !button.formNoValidate && details.querySelector(':invalid')) {
+                details.open = true;
+            }
+        });
+        form.noValidate = false;
+
+        // The line the server rendered (MatchFormLayoutMixin), kept up to date.
+        function updateSummary() {
+            const chosen = (select) => select.value ? select.selectedOptions[0].text : '';
+            const value = field('date_played').value; // YYYY-MM-DDTHH:MM, or ''
+            let when = 'no date yet';
+            if (value) {
+                const day = new Date(value);
+                const part = (options) => day.toLocaleDateString('en-US', options);
+                const year = value.slice(0, 4) === details.dataset.today.slice(0, 4)
+                    ? '' : ' ' + day.getFullYear();
+                when = (value.slice(0, 10) === details.dataset.today ? 'today'
+                    : part({ weekday: 'short' }) + ' ' + day.getDate() + ' '
+                        + part({ month: 'short' }) + year) + ' ' + value.slice(11, 16);
+            }
+            details.querySelector('[data-details-summary]').textContent = [
+                chosen(field('match_type')), when, chosen(field('location')),
+                field('notes').value ? 'with notes' : '',
+            ].filter(Boolean).join(' · ');
+        }
+        form.addEventListener('input', updateSummary);
+        form.addEventListener('change', updateSummary);
+
+        // --- Singles or doubles --------------------------------------------
+        const isDoubleSelect = field('is_double');
+        const doublesPlayers = Array.from(form.querySelectorAll('#id_player3, #id_player4'))
             .filter(s => !s.disabled);
+        const actions = Array.from(form.querySelectorAll('[data-testid="match-form-actions"] button'));
 
         // Tom Select is a widget enhancement -- search and keyboard support
-        // over the same <select> Django rendered. It no longer rewrites the
-        // option lists to enforce distinct players.
-        document.querySelectorAll('.player-select').forEach(function (select) {
+        // over the same <select> Django rendered.
+        form.querySelectorAll('.player-select').forEach(function (select) {
             if (select.disabled) return;
             new TomSelect(select, {
                 placeholder: select.querySelector('option[value=""]')?.textContent
-                    || 'Select a player...',
+                    || 'Choose a player...',
                 maxOptions: null,
                 searchField: ['text'],
                 sortField: { field: 'text', direction: 'asc' },
@@ -504,20 +365,32 @@
 
         function toggleDoublesMode() {
             const isDouble = isDoubleSelect.value === 'True';
-            singlesFields.forEach(f => f.classList.toggle('hidden', isDouble));
-            doublesFields.forEach(f => f.classList.toggle('hidden', !isDouble));
-            doublesRequired.forEach(r => r.classList.toggle('hidden', !isDouble));
+            form.querySelectorAll('.singles-only').forEach(f => f.classList.toggle('hidden', isDouble));
+            form.querySelectorAll('.doubles-only').forEach(f => f.classList.toggle('hidden', !isDouble));
             // Hidden players must not be sent: a singles match with a player 3
             // is refused, for a field nobody can see. (The list leaves out the
             // ones locked by the server, for a user without a player.)
             doublesPlayers.forEach(function (s) { s.disabled = !isDouble; });
+            // Nor may Enter press a hidden button: it presses the first one
+            // that is enabled, which is therefore the red one.
+            actions.forEach(b => { b.disabled = Boolean(b.closest('.hidden')); });
+            const main = actions.find(b => !b.disabled);
+            actions.forEach(function (b) {
+                b.classList.toggle('btn-paddle', b === main);
+                b.classList.toggle('bg-paddle-600', b === main);
+                b.classList.toggle('btn-ghost', b !== main);
+            });
         }
 
-        if (isDoubleSelect) {
-            isDoubleSelect.addEventListener('change', toggleDoublesMode);
-            toggleDoublesMode();
+        function sync() {
+            updateSummary();
+            if (isDoubleSelect) toggleDoublesMode();
         }
+        if (isDoubleSelect) isDoubleSelect.addEventListener('change', toggleDoublesMode);
+        sync();
+        // Coming back to this page, the browser restores what was typed.
+        window.addEventListener('pageshow', sync);
     });
 </script>
-
+{% endif %}
 {% endblock %}
