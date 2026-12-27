@@ -1,672 +1,268 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
-{% load player_tags %}
+{% load icon_tags player_tags static %}
 
-{% block title %}Head to Head Statistics - Table Tennis Tracker{% endblock %}
+{% block title %}{% if has_pair %}{{ player1 }} and {{ player2 }}{% else %}Head to head{% endif %} - TTStats{% endblock %}
 {% block nav_title %}Head to head{% endblock %}
 
+{% comment %}
+Head to head: who is ahead between two people, and is it changing?
+
+Opens on you and your latest singles opponent. Left is always player 1 and
+right player 2, so swapping the players mirrors the page. The score, the names
+and the leader come first; every block below it is absent when it has nothing
+to say.
+
+Someone outside the pair sees only the matches they may see, so the page never
+claims those two have not played: "that you can see".
+{% endcomment %}
+
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-6">
-    <!-- Header -->
-    <div>
-        <h2 class="text-2xl md:text-3xl font-bold tracking-tight">Head to Head 🆚</h2>
-        <p class="text-muted-foreground mt-1 text-sm md:text-base">Compare performance between two players</p>
+<div class="mx-auto max-w-3xl space-y-6 pt-2.5 lg:pt-0">
+  {% if is_empty %}
+  {% url 'pingpong:play' as play_url %}
+  {% include 'pingpong/_empty.html' with title="No rival yet" text="Play a singles match and the score between you shows up here." action_url=play_url action_label="Go start something" only %}
+
+  {% else %}
+  {% if has_pair %}
+  <section data-testid="h2h-score">
+    <div class="flex items-center justify-between gap-3">
+      <span class="flex min-w-0 items-center gap-3">
+        {% include 'pingpong/_player_tile.html' with player=player1 size="lg" only %}
+        {% if has_data %}<span class="n text-score">{{ player1_match_wins }}</span>{% endif %}
+      </span>
+      {% if has_data %}<span class="text-[20px] font-extrabold text-muted-foreground">–</span>{% endif %}
+      <span class="flex min-w-0 items-center gap-3">
+        {% if has_data %}<span class="n text-score">{{ player2_match_wins }}</span>{% endif %}
+        {% include 'pingpong/_player_tile.html' with player=player2 size="lg" only %}
+      </span>
     </div>
-
-    <!-- Player Selection -->
-    <div class="rounded-lg border bg-card p-4 md:p-6">
-        <form method="get" class="space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div class="space-y-2">
-                    <label class="text-sm font-medium" for="player1">Player 1</label>
-                    <select name="player1" id="player1" class="flex h-12 w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring">
-                        <option value="">Select Player 1...</option>
-                        {% for player in all_players %}
-                        <option value="{{ player.pk }}" {% if request.GET.player1 == player.pk|stringformat:"s" %}selected{% endif %}>
-                            {{ player }}
-                        </option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="space-y-2">
-                    <label class="text-sm font-medium" for="player2">Player 2</label>
-                    <select name="player2" id="player2" class="flex h-12 w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring">
-                        <option value="">Select Player 2...</option>
-                        {% for player in all_players %}
-                        <option value="{{ player.pk }}" {% if request.GET.player2 == player.pk|stringformat:"s" %}selected{% endif %}>
-                            {{ player }}
-                        </option>
-                        {% endfor %}
-                    </select>
-                </div>
-
-                <div class="flex items-end">
-                    <button type="submit" class="w-full inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-3 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[48px]">
-                        {% icon "chart-spline" css="w-4 h-4" %}
-                        Compare Players
-                    </button>
-                </div>
-            </div>
-        </form>
+    <div class="mt-2 flex items-start justify-between gap-3">
+      {% player_link player1 css="min-w-0 text-heading" %}
+      {% player_link player2 css="min-w-0 text-right text-heading" %}
     </div>
+    <div class="mt-3 flex items-end justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-title">
+          {% if not has_data %}No singles between {% if in_pair %}you{% else %}them{% endif %} {% if sees_everything %}yet{% else %}that you can see{% endif %}
+          {% elif not leader %}Dead level
+          {% elif leader == viewer %}You lead by {{ lead }}
+          {% else %}{{ leader }} leads by {{ lead }}{% endif %}
+        </h2>
+        <p class="mt-0.5 text-[12px] font-semibold text-muted-foreground">
+          {% if has_data %}{{ total_matches }} singles{% if total_matches == 1 %} match{% endif %}{% if not sees_everything %} you can see{% endif %}{% if has_2v2_matches %} · doubles not counted{% endif %}
+          {% elif has_2v2_matches %}Only doubles so far, and those are not counted here.{% endif %}
+        </p>
+      </div>
+      <a href="#change-players" class="-my-3.5 min-w-[44px] flex-none py-3.5 text-right text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">Change players</a>
+    </div>
+  </section>
 
-    {% if player1 and player2 %}
-        {% if has_2v2_matches %}
-        <div class="rounded-lg border bg-warning/10 p-6">
-            <div class="flex items-start gap-3">
-                {% icon "info" css="w-5 h-5 text-warning" %}
-                <div>
-                    <p class="font-semibold text-sm">Limited Data</p>
-                    <p class="text-xs mt-1">Head-to-head statistics only include singles (1v1) matches. Doubles matches are excluded from this comparison.</p>
-                </div>
-            </div>
-        </div>
-        {% endif %}
-
-        <!-- Win Probability Prediction -->
-        {% if player1_win_pct is not None %}
-        <div class="rounded-lg border bg-card p-4 md:p-6" data-prediction data-rating-system="{{ rating_system }}">
-            <h3 class="text-sm font-medium text-muted-foreground mb-3">Predicted Outcome (Current Ratings)</h3>
-            <div class="flex justify-between text-sm font-medium mb-1.5">
-                <span>{{ player1 }} {{ player1_win_pct }}%</span>
-                <span>{{ player2_win_pct }}% {{ player2 }}</span>
-            </div>
-            <div class="flex h-2.5 rounded-full overflow-hidden">
-                <div class="bg-primary transition-all" style="width: {{ player1_win_pct }}%"></div>
-                <div class="bg-destructive transition-all" style="width: {{ player2_win_pct }}%"></div>
-            </div>
-            <div class="flex justify-between text-xs text-muted-foreground mt-2">
-                <span class="n">{% include 'pingpong/_rating_value.html' with rating=player1_rating rd=player1_rd %}</span>
-                <span class="n">{% include 'pingpong/_rating_value.html' with rating=player2_rating rd=player2_rd %}</span>
-            </div>
-            <p class="text-xs text-muted-foreground mt-2">Singles ratings, and how sure we are of each. <a href="{% url 'pingpong:how_ratings_work' %}" class="underline" data-how-ratings-link>How ratings work</a></p>
-        </div>
-        {% endif %}
-
-        {% if has_data %}
-        <!-- Head to Head Header -->
-        <div class="rounded-lg border bg-gradient-to-r from-primary to-primary/90 text-primary-foreground p-4 md:p-6">
-            <!-- Desktop Layout -->
-            <div class="hidden md:grid md:grid-cols-3 gap-4 items-center">
-                <div class="text-center">
-                    <div class="w-20 h-20 rounded-full bg-bone/20 flex items-center justify-center mx-auto mb-2">
-                        <span class="text-3xl font-bold">{{ player1.name|slice:":1"|upper }}</span>
-                    </div>
-                    <h3 class="text-2xl font-bold">{{ player1 }}</h3>
-                </div>
-                <div class="text-center">
-                    <div class="text-5xl font-bold mb-2">VS</div>
-                    <div class="text-lg opacity-90">{{ total_matches }} Match{{ total_matches|pluralize:"es" }}</div>
-                </div>
-                <div class="text-center">
-                    <div class="w-20 h-20 rounded-full bg-bone/20 flex items-center justify-center mx-auto mb-2">
-                        <span class="text-3xl font-bold">{{ player2.name|slice:":1"|upper }}</span>
-                    </div>
-                    <h3 class="text-2xl font-bold">{{ player2 }}</h3>
-                </div>
-            </div>
-
-            <!-- Mobile Layout -->
-            <div class="md:hidden space-y-4">
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-full bg-bone/20 flex items-center justify-center">
-                            <span class="text-xl font-bold">{{ player1.name|slice:":1"|upper }}</span>
-                        </div>
-                        <h3 class="text-lg font-bold">{{ player1 }}</h3>
-                    </div>
-                </div>
-                <div class="text-center py-2">
-                    <div class="text-3xl font-bold mb-1">VS</div>
-                    <div class="text-sm opacity-90">{{ total_matches }} Match{{ total_matches|pluralize:"es" }}</div>
-                </div>
-                <div class="flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-full bg-bone/20 flex items-center justify-center">
-                            <span class="text-xl font-bold">{{ player2.name|slice:":1"|upper }}</span>
-                        </div>
-                        <h3 class="text-lg font-bold">{{ player2 }}</h3>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- Match Record -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 md:gap-6">
-            <div class="rounded-lg border bg-card p-4 md:p-6">
-                <h3 class="text-base md:text-lg font-semibold mb-4 flex items-center gap-2">
-                    {% icon "trophy" css="w-5 h-5" %}
-                    Match Record
-                </h3>
-                <div class="space-y-4">
-                    <!-- Desktop View -->
-                    <div class="hidden sm:flex items-center justify-between">
-                        <span class="font-medium truncate mr-2">{{ player1.name }}</span>
-                        <div class="flex items-center gap-3">
-                            <span class="text-2xl md:text-3xl font-bold">{{ player1_match_wins }}</span>
-                            <div class="w-24 md:w-32 bg-secondary rounded-full h-3">
-                                <div class="bg-primary h-3 rounded-full" style="width: {{ player1_match_win_rate }}%"></div>
-                            </div>
-                            <span class="text-xs md:text-sm text-muted-foreground whitespace-nowrap">{{ player1_match_win_rate|floatformat:1 }}%</span>
-                        </div>
-                    </div>
-                    <div class="hidden sm:flex items-center justify-between">
-                        <span class="font-medium truncate mr-2">{{ player2.name }}</span>
-                        <div class="flex items-center gap-3">
-                            <span class="text-2xl md:text-3xl font-bold">{{ player2_match_wins }}</span>
-                            <div class="w-24 md:w-32 bg-secondary rounded-full h-3">
-                                <div class="bg-primary h-3 rounded-full" style="width: {{ player2_match_win_rate }}%"></div>
-                            </div>
-                            <span class="text-xs md:text-sm text-muted-foreground whitespace-nowrap">{{ player2_match_win_rate|floatformat:1 }}%</span>
-                        </div>
-                    </div>
-
-                    <!-- Mobile View -->
-                    <div class="sm:hidden space-y-3">
-                        <div>
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-medium text-sm truncate">{{ player1.name }}</span>
-                                <span class="text-xl font-bold">{{ player1_match_wins }}</span>
-                            </div>
-                            <div class="w-full bg-secondary rounded-full h-3">
-                                <div class="bg-primary h-3 rounded-full" style="width: {{ player1_match_win_rate }}%"></div>
-                            </div>
-                            <div class="text-xs text-muted-foreground text-right mt-1">{{ player1_match_win_rate|floatformat:1 }}%</div>
-                        </div>
-                        <div>
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-medium text-sm truncate">{{ player2.name }}</span>
-                                <span class="text-xl font-bold">{{ player2_match_wins }}</span>
-                            </div>
-                            <div class="w-full bg-secondary rounded-full h-3">
-                                <div class="bg-primary h-3 rounded-full" style="width: {{ player2_match_win_rate }}%"></div>
-                            </div>
-                            <div class="text-xs text-muted-foreground text-right mt-1">{{ player2_match_win_rate|floatformat:1 }}%</div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="rounded-lg border bg-card p-4 md:p-6">
-                <h3 class="text-base md:text-lg font-semibold mb-4 flex items-center gap-2">
-                    {% icon "hash" css="w-5 h-5" %}
-                    Game Record
-                </h3>
-                <div class="space-y-4">
-                    <!-- Desktop View -->
-                    <div class="hidden sm:flex items-center justify-between">
-                        <span class="font-medium truncate mr-2">{{ player1.name }}</span>
-                        <div class="flex items-center gap-3">
-                            <span class="text-2xl md:text-3xl font-bold">{{ player1_game_wins }}</span>
-                            <div class="w-24 md:w-32 bg-secondary rounded-full h-3">
-                                <div class="bg-success h-3 rounded-full" style="width: {{ player1_game_win_rate }}%"></div>
-                            </div>
-                            <span class="text-xs md:text-sm text-muted-foreground whitespace-nowrap">{{ player1_game_win_rate|floatformat:1 }}%</span>
-                        </div>
-                    </div>
-                    <div class="hidden sm:flex items-center justify-between">
-                        <span class="font-medium truncate mr-2">{{ player2.name }}</span>
-                        <div class="flex items-center gap-3">
-                            <span class="text-2xl md:text-3xl font-bold">{{ player2_game_wins }}</span>
-                            <div class="w-24 md:w-32 bg-secondary rounded-full h-3">
-                                <div class="bg-success h-3 rounded-full" style="width: {{ player2_game_win_rate }}%"></div>
-                            </div>
-                            <span class="text-xs md:text-sm text-muted-foreground whitespace-nowrap">{{ player2_game_win_rate|floatformat:1 }}%</span>
-                        </div>
-                    </div>
-
-                    <!-- Mobile View -->
-                    <div class="sm:hidden space-y-3">
-                        <div>
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-medium text-sm truncate">{{ player1.name }}</span>
-                                <span class="text-xl font-bold">{{ player1_game_wins }}</span>
-                            </div>
-                            <div class="w-full bg-secondary rounded-full h-3">
-                                <div class="bg-success h-3 rounded-full" style="width: {{ player1_game_win_rate }}%"></div>
-                            </div>
-                            <div class="text-xs text-muted-foreground text-right mt-1">{{ player1_game_win_rate|floatformat:1 }}%</div>
-                        </div>
-                        <div>
-                            <div class="flex items-center justify-between mb-2">
-                                <span class="font-medium text-sm truncate">{{ player2.name }}</span>
-                                <span class="text-xl font-bold">{{ player2_game_wins }}</span>
-                            </div>
-                            <div class="w-full bg-secondary rounded-full h-3">
-                                <div class="bg-success h-3 rounded-full" style="width: {{ player2_game_win_rate }}%"></div>
-                            </div>
-                            <div class="text-xs text-muted-foreground text-right mt-1">{{ player2_game_win_rate|floatformat:1 }}%</div>
-                        </div>
-                    </div>
-                </div>
-                <p class="text-xs text-muted-foreground mt-4">Total: {{ total_games }} game{{ total_games|pluralize }} played</p>
-            </div>
-        </div>
-
-        <!-- Stats Grid -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-            <div class="rounded-lg border bg-card p-4 md:p-6">
-                <h4 class="text-xs md:text-sm font-medium text-muted-foreground mb-2">Close Games</h4>
-                <div class="text-2xl md:text-3xl font-bold">{{ close_games }}</div>
-                <p class="text-xs text-muted-foreground mt-1">Won by ≤2</p>
-            </div>
-
-            <div class="rounded-lg border bg-card p-4 md:p-6">
-                <h4 class="text-xs md:text-sm font-medium text-muted-foreground mb-2 truncate">{{ player1.name|truncatechars:10 }} Dom.</h4>
-                <div class="text-2xl md:text-3xl font-bold text-success">{{ player1_dominant }}</div>
-                <p class="text-xs text-muted-foreground mt-1">Won by ≥5</p>
-            </div>
-
-            <div class="rounded-lg border bg-card p-4 md:p-6">
-                <h4 class="text-xs md:text-sm font-medium text-muted-foreground mb-2 truncate">{{ player2.name|truncatechars:10 }} Dom.</h4>
-                <div class="text-2xl md:text-3xl font-bold text-success">{{ player2_dominant }}</div>
-                <p class="text-xs text-muted-foreground mt-1">Won by ≥5</p>
-            </div>
-
-            <div class="rounded-lg border bg-card p-4 md:p-6">
-                <h4 class="text-xs md:text-sm font-medium text-muted-foreground mb-2">Avg Diff</h4>
-                <div class="text-2xl md:text-3xl font-bold">{{ avg_point_diff|floatformat:1 }}</div>
-                <p class="text-xs text-muted-foreground mt-1">Points/game</p>
-            </div>
-        </div>
-
-        <!-- Recent Form -->
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <h3 class="text-base md:text-lg font-semibold mb-4 flex items-center gap-2">
-                {% icon "activity" css="w-5 h-5" %}
-                Recent Form (Last {{ recent_total }})
-            </h3>
-            <div class="grid grid-cols-2 gap-3 md:gap-4">
-                <div class="text-center p-4 rounded-lg {% if player1_recent_wins > player2_recent_wins %}bg-success/10{% else %}bg-muted{% endif %}">
-                    <div class="text-3xl md:text-4xl font-bold {% if player1_recent_wins > player2_recent_wins %}text-success{% endif %}">{{ player1_recent_wins }}</div>
-                    <div class="text-xs md:text-sm text-muted-foreground mt-1 truncate">{{ player1.name }}</div>
-                </div>
-                <div class="text-center p-4 rounded-lg {% if player2_recent_wins > player1_recent_wins %}bg-success/10{% else %}bg-muted{% endif %}">
-                    <div class="text-3xl md:text-4xl font-bold {% if player2_recent_wins > player1_recent_wins %}text-success{% endif %}">{{ player2_recent_wins }}</div>
-                    <div class="text-xs md:text-sm text-muted-foreground mt-1 truncate">{{ player2.name }}</div>
-                </div>
-            </div>
-        </div>
-
-        {% comment %}
-        Point-level comparison (KAN-33 / S2.7).
-
-        Restricted to the matches these two actually played against each other
-        -- the query does that, not a filter in Python, so a player's global
-        rate cannot leak into a comparison whose whole purpose is to say how
-        they do against THIS opponent.
-
-        Absent when they have no shared live-scored matches; everything else on
-        this page is then exactly as it was.
-
-        The two columns wear the players' own hues rather than two hard-coded
-        chart colours, so this section says "who" the same way the rest of the
-        app does.
-        {% endcomment %}
-        {% if has_point_comparison %}
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <h3 class="text-base md:text-lg font-semibold mb-1 flex items-center gap-2">
-                {% icon "target" css="w-5 h-5" %}
-                Serving &amp; receiving, head to head
-            </h3>
-            <p class="text-xs text-muted-foreground mb-4">
-                From the matches between these two that were scored point by point.
-            </p>
-
-            <div class="grid grid-cols-2 gap-4 md:gap-6">
-                <div class="{{ player1|hue }}">
-                    <span class="hue-bar mb-2 block h-1 w-10"></span>
-                    <span class="label-cap truncate block">{{ player1.name }}</span>
-                    <dl class="mt-2 space-y-2">
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Serving</dt>
-                            <dd class="text-lg font-semibold">
-                                <span class="n">{{ point_h2h_player1.serve.percent|floatformat:0 }}</span>%
-                                <span class="text-xs font-semibold text-muted-foreground">
-                                    (<span class="n">{{ point_h2h_player1.serve.won }}</span>/<span class="n">{{ point_h2h_player1.serve.total }}</span>)
-                                </span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Receiving</dt>
-                            <dd class="text-lg font-semibold">
-                                <span class="n">{{ point_h2h_player1.receive.percent|floatformat:0 }}</span>%
-                                <span class="text-xs font-semibold text-muted-foreground">
-                                    (<span class="n">{{ point_h2h_player1.receive.won }}</span>/<span class="n">{{ point_h2h_player1.receive.total }}</span>)
-                                </span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Deuce games</dt>
-                            <dd class="text-sm font-semibold">
-                                <span class="n">{{ point_h2h_player1.deuce.won }}</span> of
-                                <span class="n">{{ point_h2h_player1.deuce.total }}</span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Comebacks</dt>
-                            <dd class="text-sm font-semibold"><span class="n">{{ point_h2h_player1.comebacks }}</span></dd>
-                        </div>
-                    </dl>
-                </div>
-
-                <div class="{{ player2|hue }}">
-                    <span class="hue-bar mb-2 block h-1 w-10"></span>
-                    <span class="label-cap truncate block">{{ player2.name }}</span>
-                    <dl class="mt-2 space-y-2">
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Serving</dt>
-                            <dd class="text-lg font-semibold">
-                                <span class="n">{{ point_h2h_player2.serve.percent|floatformat:0 }}</span>%
-                                <span class="text-xs font-semibold text-muted-foreground">
-                                    (<span class="n">{{ point_h2h_player2.serve.won }}</span>/<span class="n">{{ point_h2h_player2.serve.total }}</span>)
-                                </span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Receiving</dt>
-                            <dd class="text-lg font-semibold">
-                                <span class="n">{{ point_h2h_player2.receive.percent|floatformat:0 }}</span>%
-                                <span class="text-xs font-semibold text-muted-foreground">
-                                    (<span class="n">{{ point_h2h_player2.receive.won }}</span>/<span class="n">{{ point_h2h_player2.receive.total }}</span>)
-                                </span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Deuce games</dt>
-                            <dd class="text-sm font-semibold">
-                                <span class="n">{{ point_h2h_player2.deuce.won }}</span> of
-                                <span class="n">{{ point_h2h_player2.deuce.total }}</span>
-                            </dd>
-                        </div>
-                        <div>
-                            <dt class="text-xs text-muted-foreground">Comebacks</dt>
-                            <dd class="text-sm font-semibold"><span class="n">{{ point_h2h_player2.comebacks }}</span></dd>
-                        </div>
-                    </dl>
-                </div>
-            </div>
-
-            {% if not point_h2h_confident %}
-            <p class="mt-4 flex items-center gap-1 text-xs font-semibold text-muted-foreground">
-                {% icon "info" size="sm" %}
-                Small sample &mdash; under {{ point_min_sample }} served points each.
-            </p>
-            {% endif %}
-        </div>
-
-        {% endif %}
-
-        <!-- Point Difference Chart -->
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <h3 class="text-base md:text-lg font-semibold mb-4 flex items-center gap-2">
-                {% icon "trending-up" css="w-5 h-5" %}
-                Point Differences Per Game
-            </h3>
-            <div class="w-full overflow-x-auto -mx-4 md:mx-0 px-4 md:px-0">
-                <div class="min-w-[300px]">
-                    <canvas id="pointDiffChart" style="max-height: 300px; width: 100%;"></canvas>
-                </div>
-            </div>
-            <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2 md:gap-4 text-xs md:text-sm">
-                <div class="p-2 bg-muted/50 rounded">
-                    <span class="font-semibold truncate block">{{ player1.name|truncatechars:15 }} Biggest:</span>
-                    <span class="text-success font-bold text-base">+{{ player1_max_margin }}</span>
-                </div>
-                <div class="p-2 bg-muted/50 rounded">
-                    <span class="font-semibold truncate block">{{ player2.name|truncatechars:15 }} Biggest:</span>
-                    <span class="text-destructive font-bold text-base">+{{ player2_max_margin }}</span>
-                </div>
-                <div class="p-2 bg-muted/50 rounded">
-                    <span class="font-semibold truncate block">{{ player1.name|truncatechars:15 }} Avg:</span>
-                    <span class="font-bold">{{ avg_p1_score|floatformat:1 }}</span>
-                </div>
-                <div class="p-2 bg-muted/50 rounded">
-                    <span class="font-semibold truncate block">{{ player2.name|truncatechars:15 }} Avg:</span>
-                    <span class="font-bold">{{ avg_p2_score|floatformat:1 }}</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Match History -->
-        <div class="rounded-lg border bg-card">
-            <div class="p-4 md:p-6 border-b">
-                <h3 class="text-base md:text-lg font-semibold flex items-center gap-2">
-                    {% icon "history" css="w-5 h-5" %}
-                    Match History
-                </h3>
-            </div>
-            
-            <!-- Desktop Table -->
-            <div class="hidden md:block overflow-x-auto">
-                <table class="w-full">
-                    <thead class="border-b bg-muted/50">
-                        <tr>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Date</th>
-                            <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase">Score</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Winner</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase">Type</th>
-                            <th class="px-6 py-3 text-right text-xs font-medium text-muted-foreground uppercase">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y">
-                        {% for match in matches %}
-                        <tr class="hover:bg-muted/50">
-                            <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                {{ match.date_played|date:"M d, Y" }}
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-center">
-                                <span class="font-bold">
-                                    {{ match.player1_score }} - {{ match.player2_score }}
-                                </span>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                {% if match.winner_side %}
-                                <span class="inline-flex items-center gap-1 text-sm font-medium {% if match.player1_won %}text-success{% else %}text-primary{% endif %}">
-                                    {% icon "trophy" css="w-4 h-4" %}
-                                    {{ match.winner_label }}
-                                </span>
-                                {% endif %}
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap">
-                                <span class="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium">
-                                    {{ match.get_match_type_display }}
-                                </span>
-                            </td>
-                            <td class="px-6 py-4 whitespace-nowrap text-right">
-                                <a href="{% url 'pingpong:match_detail' match.pk %}" class="text-sm font-medium hover:underline">
-                                    View Details
-                                </a>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Mobile Cards -->
-            <div class="md:hidden divide-y">
-                {% for match in matches %}
-                <div class="p-4">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-xs text-muted-foreground">{{ match.date_played|date:"M d, Y" }}</span>
-                        <span class="inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium">
-                            {{ match.get_match_type_display }}
-                        </span>
-                    </div>
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="text-2xl font-bold">
-                            {{ match.player1_score }} - {{ match.player2_score }}
-                        </div>
-                        {% if match.winner_side %}
-                        <span class="inline-flex items-center gap-1 text-sm font-medium {% if match.player1_won %}text-success{% else %}text-primary{% endif %}">
-                            {% icon "trophy" css="w-4 h-4" %}
-                            {{ match.winner_label|truncatechars:12 }}
-                        </span>
-                        {% endif %}
-                    </div>
-                    <a href="{% url 'pingpong:match_detail' match.pk %}" class="flex items-center justify-center gap-2 text-sm font-medium hover:underline text-primary py-2 border-t min-h-[44px]">
-                        View Details
-                        {% icon "arrow-right" css="w-4 h-4" %}
-                    </a>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
-
-        {% else %}
-        <!-- No Data -->
-        <div class="rounded-lg border bg-card p-8 md:p-12 text-center">
-            {% icon "chart-spline" css="w-16 h-16 mx-auto text-muted-foreground mb-4 opacity-30" %}
-            <h3 class="text-lg md:text-xl font-semibold mb-2">No Matches Found</h3>
-            <p class="text-muted-foreground mb-6 text-sm md:text-base">{{ player1 }} and {{ player2 }} haven't played each other yet.</p>
-            <a href="{% url 'pingpong:match_add' %}" class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[44px]">
-                {% icon "plus" css="w-4 h-4" %}
-                Record First Match
-            </a>
-        </div>
-        {% endif %}
+  {% if has_data %}
+  {% comment %}
+  One column per meeting; the winner's row holds the score, so the strip reads
+  by position and name, with the hues as a second signal.
+  {% endcomment %}
+  <section data-testid="h2h-form">
+    {% include 'pingpong/_section.html' with title=form_title only %}
+    <div class="flex gap-1">
+      <div class="w-14 flex-none text-[12px] font-extrabold" aria-hidden="true">
+        <span class="flex h-7 items-center"><span class="truncate">{{ player1 }}</span></span>
+        <span class="mt-1 flex h-7 items-center"><span class="truncate">{{ player2 }}</span></span>
+      </div>
+      <ol class="flex gap-1">
+        {% for match in recent %}
+        <li class="w-[26px] flex-none">
+          {% if match.player1_won %}
+          <span class="sr-only">{{ match.date_played|date:"j M Y" }}: {{ player1 }} won {{ match.player1_score }}–{{ match.player2_score }}</span>
+          <span class="{{ player1|hue }} hue-fill n flex h-7 items-center justify-center text-[12px]" aria-hidden="true">{{ match.player1_score }}–{{ match.player2_score }}</span>
+          <span class="mt-1 flex h-7 items-center" aria-hidden="true"><span class="rule"></span></span>
+          {% else %}
+          <span class="sr-only">{{ match.date_played|date:"j M Y" }}: {{ player2 }} won {{ match.player2_score }}–{{ match.player1_score }}</span>
+          <span class="flex h-7 items-center" aria-hidden="true"><span class="rule"></span></span>
+          <span class="{{ player2|hue }} hue-fill n mt-1 flex h-7 items-center justify-center text-[12px]" aria-hidden="true">{{ match.player2_score }}–{{ match.player1_score }}</span>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% if total_matches > 1 %}
+    <p class="mt-2 text-[12px] font-semibold text-muted-foreground">Oldest to newest. {% if run_winner == viewer %}You{% else %}{{ run_winner }}{% endif %} won the last {% if run_length > 1 %}{{ run_length }}{% else %}one{% endif %}.</p>
     {% endif %}
+  </section>
+  {% endif %}
+
+  {% if player1_win_pct is not None %}
+  <section data-prediction data-rating-system="{{ rating_system }}">
+    {% include 'pingpong/_section.html' with title="Next match" only %}
+    <div class="flex items-baseline justify-between gap-3">
+      <span class="n text-[24px] leading-tight"><span class="sr-only">{{ player1 }} </span>{{ player1_win_pct }}%</span>
+      <span class="text-[13px] font-semibold text-muted-foreground">chance to win</span>
+      <span class="n text-[24px] leading-tight"><span class="sr-only">{{ player2 }} </span>{{ player2_win_pct }}%</span>
+    </div>
+    <div class="mt-1 flex h-2 gap-0.5" aria-hidden="true">
+      <span class="{{ player1|hue }} hue-bar" style="width:{{ player1_win_pct }}%"></span>
+      <span class="{{ player2|hue }} hue-fill flex-1"></span>
+    </div>
+    <div class="mt-1 flex items-baseline justify-between gap-3 text-[13px]">
+      <span class="n">{% include 'pingpong/_rating_value.html' with rating=player1_rating rd=player1_rd %}</span>
+      <a href="{% url 'pingpong:how_ratings_work' %}" class="-my-3.5 py-3.5 text-[12px] font-semibold text-muted-foreground underline" data-how-ratings-link>How ratings work</a>
+      <span class="n">{% include 'pingpong/_rating_value.html' with rating=player2_rating rd=player2_rd %}</span>
+    </div>
+    {% if rematch %}<div class="mt-3">{% include 'pingpong/_rematch_button.html' with match=rematch %}</div>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if has_data %}
+  {% if facts %}
+  <section data-testid="h2h-facts">
+    {% include 'pingpong/_section.html' with title="What decides it" only %}
+    {% include 'pingpong/_versus.html' with rows=facts %}
+  </section>
+  {% endif %}
+
+  {% comment %}
+  Point-level comparison (KAN-33): only the matches these two played against
+  each other and scored live. Absent when there are none.
+  {% endcomment %}
+  {% if has_point_comparison %}
+  <section data-testid="h2h-points">
+    {% include 'pingpong/_section.html' with title="Serving &amp; receiving, head to head" only %}
+    {% include 'pingpong/_versus.html' with rows=point_rows %}
+    <p class="mt-2 text-[12px] font-semibold text-muted-foreground">
+      Only from matches between {% if in_pair %}you{% else %}them{% endif %} scored point by point.
+      {% if not point_h2h_confident %}<span class="mt-1 flex items-center gap-1">{% icon "info" size="sm" %} Small sample: under {{ point_min_sample }} served points each.</span>{% endif %}
+    </p>
+  </section>
+  {% endif %}
+
+  {% if games %}
+  <section data-testid="h2h-chart">
+    {% include 'pingpong/_section.html' with title="Every game, by margin" only %}
+    <p class="text-[12px] font-extrabold">↑ {{ player1 }} won by</p>
+    <div class="relative h-48"><canvas id="pointDiffChart" role="img" aria-label="Winning margin of {{ total_games }} game{{ total_games|pluralize }}, oldest first: up for {{ player1 }}, down for {{ player2 }}"></canvas></div>
+    <p class="text-[12px] font-extrabold">↓ {{ player2 }} won by</p>
+  </section>
+  {{ chart_data|json_script:"h2h-chart-data" }}
+  {% endif %}
+
+  <section data-testid="h2h-matches">
+    {% include 'pingpong/_section.html' with title="Matches" only %}
+    <div class="divide-y divide-court-line">
+      {% for match in latest_matches %}{% include 'pingpong/_match_row.html' with pov=viewer date_format=match.row_date_format %}{% endfor %}
+    </div>
+    {% if older_matches %}
+    <details>
+      <summary class="btn-ghost mt-2 w-full">Show {{ older_matches|length }} older match{{ older_matches|pluralize:"es" }}</summary>
+      <div class="mt-2 divide-y divide-court-line">
+        {% for match in older_matches %}{% include 'pingpong/_match_row.html' with pov=viewer date_format=match.row_date_format %}{% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {% else %}
+  <section>
+    <h2 class="text-title">{% if same_player %}Pick two different players{% else %}Pick two players{% endif %}</h2>
+    <p class="mt-1 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">{% if same_player %}Nobody has a score against themselves.{% else %}The score between them shows up here.{% endif %}</p>
+  </section>
+  {% endif %}
+
+  <section id="change-players" class="scroll-mt-20">
+    {% if others %}
+    {% if in_pair %}{% include 'pingpong/_section.html' with title="Your other opponents" only %}{% else %}{% include 'pingpong/_section.html' with title="Your opponents" only %}{% endif %}
+    <div class="mb-2 space-y-2">
+      {% for row in others %}
+      <a href="{% url 'pingpong:head_to_head' %}?player1={{ viewer.pk }}&amp;player2={{ row.player.pk }}" class="surface flex min-h-[52px] items-center gap-2.5 px-3 py-2.5">
+        <span class="{{ row.player|hue }} hue-bar w-1"></span>
+        <span class="min-w-0 flex-1 truncate text-[14px] font-extrabold leading-tight">{{ row.player }}</span>
+        <span class="flex-none text-[12px] font-semibold text-muted-foreground">last played {{ row.last|date:row.date_format }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <details{% if not has_pair %} open{% endif %}>
+      <summary class="btn-ghost w-full">Compare other players</summary>
+      <form method="get" action="{% url 'pingpong:head_to_head' %}" class="mt-3 space-y-4">
+        {% include 'pingpong/_field.html' with field=form.player1 %}
+        {% include 'pingpong/_field.html' with field=form.player2 %}
+        <button type="submit" class="btn-paddle w-full">Compare</button>
+      </form>
+    </details>
+  </section>
+  {% endif %}
 </div>
+{% endblock %}
 
-<!-- Chart.js -->
+{% comment %}
+The `{% if %}` sits inside the block: a block is registered whatever encloses
+it, so the other way round ships Chart.js to a page with no chart.
+{% endcomment %}
+{% block extra_js %}
+{% if has_data and games %}
 <script src="{% static 'pingpong/js/vendor/chart.umd.js' %}"></script>
-
-{% if has_data %}
 <script>
-    const ctx = document.getElementById('pointDiffChart');
-    
-    const pointDiffs = JSON.parse('{{ point_differences_json|escapejs }}');
-    const matchMargins = JSON.parse('{{ match_margins_json|escapejs }}');
-    const cumulativeAvg = JSON.parse('{{ cumulative_avg_json|escapejs }}');
-    
-    // Prepare data
-    const gameNumbers = pointDiffs.map((d, i) => i + 1);
-    const differences = pointDiffs.map(d => d.difference);
-    
-    // Calculate average
-    const avgDiff = differences.length > 0 ? differences.reduce((a, b) => a + b, 0) / differences.length : 0;
-    
-    // Find max margin for each player
-    const player1Diffs = differences.filter(d => d > 0);
-    const player2Diffs = differences.filter(d => d < 0);
-    const maxPlayer1 = Math.max(...player1Diffs, 0);
-    const maxPlayer2 = Math.min(...player2Diffs, 0);
-    
-    new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: gameNumbers,
-            datasets: [
-                {
-                    label: 'Point Difference',
-                    data: differences,
-                    borderColor: 'rgb(59, 130, 246)',
-                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                    borderWidth: 2,
-                    pointRadius: window.innerWidth < 768 ? 3 : 4,
-                    pointHoverRadius: window.innerWidth < 768 ? 5 : 6,
-                    tension: 0,
-                    fill: true,
-                },
-                {
-                    label: 'Average',
-                    data: Array(gameNumbers.length).fill(avgDiff),
-                    borderColor: 'rgb(156, 163, 175)',
-                    borderWidth: 2,
-                    borderDash: [5, 5],
-                    pointRadius: 0,
-                    fill: false,
-                },
-                {
-                    label: 'Zero',
-                    data: Array(gameNumbers.length).fill(0),
-                    borderColor: 'rgb(0, 0, 0)',
-                    borderWidth: 1,
-                    borderDash: [2, 2],
-                    pointRadius: 0,
-                    fill: false,
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            plugins: {
-                legend: {
-                    display: window.innerWidth >= 768,
-                    position: 'top',
-                    labels: {
-                        boxWidth: window.innerWidth < 768 ? 20 : 40,
-                        font: {
-                            size: window.innerWidth < 768 ? 10 : 12
-                        }
-                    }
-                },
-                tooltip: {
-                    callbacks: {
-                        label: function(context) {
-                            const diff = context.parsed.y;
-                            if (context.datasetIndex === 0) {
-                                const game = pointDiffs[context.dataIndex];
-                                const winner = diff > 0 ? '{{ player1.name }}' : '{{ player2.name }}';
-                                return `${winner} won by ${Math.abs(diff)} (${game.p1_score}-${game.p2_score})`;
-                            } else if (context.datasetIndex === 1) {
-                                return `Average: ${diff.toFixed(2)}`;
-                            }
-                            return '';
-                        }
-                    }
-                }
-            },
-            scales: {
-                y: {
-                    title: {
-                        display: window.innerWidth >= 768,
-                        text: 'Point Difference',
-                        font: {
-                            size: window.innerWidth < 768 ? 10 : 12
-                        }
-                    },
-                    grid: {
-                        color: function(context) {
-                            if (context.tick.value === 0) {
-                                return 'rgba(0, 0, 0, 0.3)';
-                            }
-                            return 'rgba(0, 0, 0, 0.05)';
-                        },
-                    },
-                    ticks: {
-                        font: {
-                            size: window.innerWidth < 768 ? 9 : 11
-                        },
-                        callback: function(value) {
-                            return value > 0 ? '+' + value : value;
-                        }
-                    }
-                },
-                x: {
-                    title: {
-                        display: window.innerWidth >= 768,
-                        text: 'Game Number',
-                        font: {
-                            size: window.innerWidth < 768 ? 10 : 12
-                        }
-                    },
-                    grid: {
-                        color: 'rgba(0, 0, 0, 0.05)',
-                    },
-                    ticks: {
-                        font: {
-                            size: window.innerWidth < 768 ? 9 : 11
-                        }
-                    }
-                }
+  // One bar per game, up for player 1 and down for player 2. Colours are the
+  // players' hues; the axis reads the theme's tokens, because Chart.js
+  // resolves a CSS custom property to black.
+  (function () {
+    var payload = document.getElementById('h2h-chart-data');
+    var canvas = document.getElementById('pointDiffChart');
+    if (!payload || !canvas || typeof Chart === 'undefined') return;
+    var data = JSON.parse(payload.textContent);
+    var margins = data.games.map(function (game) { return game[0] - game[1]; });
+    var root = getComputedStyle(document.documentElement);
+    function token(name) {
+      return 'rgb(' + root.getPropertyValue(name).trim().split(/\s+/).join(', ') + ')';
+    }
+    var muted = token('--bone-muted');
+    var line = token('--court-line');
+
+    new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: margins.map(function (_, i) { return 'Game ' + (i + 1); }),
+        datasets: [{
+          data: margins,
+          backgroundColor: margins.map(function (m) { return data.hues[m > 0 ? 0 : 1]; }),
+          barPercentage: 1,
+          categoryPercentage: 0.8,
+          maxBarThickness: 24
+        }]
+      },
+      options: {
+        animation: false,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            displayColors: false,
+            callbacks: {
+              label: function (item) {
+                var game = data.games[item.dataIndex];
+                var first = game[0] > game[1];
+                return data.names[first ? 0 : 1] + ' ' + (first ? game[0] + '–' + game[1] : game[1] + '–' + game[0]);
+              }
             }
+          }
+        },
+        scales: {
+          x: { display: false },
+          y: {
+            border: { display: false },
+            grid: { color: function (c) { return c.tick.value === 0 ? muted : line; } },
+            ticks: {
+              color: muted,
+              font: { family: 'Archivo, system-ui, sans-serif', size: 11, weight: 600 },
+              maxTicksLimit: 5,
+              precision: 0,
+              callback: function (value) { return Math.abs(value); }
+            }
+          }
         }
+      }
     });
+  })();
 </script>
 {% endif %}
 {% endblock %}

@@ -16,13 +16,13 @@ from django.contrib.auth.views import LoginView
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
-from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connection, transaction
 from django.db.models import Count, F, Prefetch, Q
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
 from django.urls import reverse
 from django.views.decorators.http import require_POST
+from django.template.defaultfilters import floatformat
 from django.shortcuts import get_object_or_404, redirect, render, resolve_url
 from django.urls import reverse_lazy
 from datetime import timedelta
@@ -46,7 +46,7 @@ logger = logging.getLogger(__name__)
 from ttstats.middleware import get_current_club
 
 from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings
-from .forms import GameForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
+from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
     ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
@@ -136,6 +136,41 @@ def cache_side_players(obj):
     obj.cached_side1_label = format_side_label(obj.cached_team1_players) or "Side 1"
     obj.cached_side2_label = format_side_label(obj.cached_team2_players) or "Side 2"
     return obj
+
+
+def recent_opponents(player, *, singles_only=False, limit=40):
+    """The people `player` has confirmed results against, latest first.
+
+    The one definition of "a rival": Today's rivalries and the pair the
+    head-to-head page opens on. Reads the last `limit` matches this viewer may
+    see; rows are {"player", "wins", "losses", "last"}.
+    """
+    recent = Match.objects.filter(
+        participants__player=player,
+        is_confirmed=True,
+        winner_side__isnull=False,
+    )
+    if singles_only:
+        recent = recent.filter(is_double=False)
+    recent = (
+        recent.distinct()
+        .prefetch_related(participants_prefetch())
+        .order_by("-date_played")[:limit]
+    )
+
+    tally = {}
+    for match in recent:
+        mine = _player_side(player, match)
+        for participant in match.participants.all():
+            if participant.side == mine:
+                continue
+            row = tally.setdefault(
+                participant.player_id,
+                {"player": participant.player, "wins": 0, "losses": 0, "last": match.date_played},
+            )
+            row["wins" if match.winner_side == mine else "losses"] += 1
+            row["last"] = max(row["last"], match.date_played)
+    return sorted(tally.values(), key=lambda row: row["last"], reverse=True)
 
 
 # Create your views here.
@@ -914,34 +949,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         if player is None:
             return []
 
-        recent = (
-            Match.objects.filter(
-                participants__player=player,
-                is_confirmed=True,
-                winner_side__isnull=False,
-            )
-            .distinct()
-            .prefetch_related(participants_prefetch())
-            .order_by("-date_played")[:40]
-        )
-
-        # {opponent_pk: {"player":, "wins":, "losses":, "last":}}
-        tally = {}
-        for match in recent:
-            cache_side_players(match)
-            mine, theirs = self._sides_relative_to(match, player)
-            if not theirs:
-                continue
-            i_won = self._is_side_one(match, player) == (match.winner_side == Side.ONE)
-            for opponent in theirs:
-                row = tally.setdefault(
-                    opponent.pk,
-                    {"player": opponent, "wins": 0, "losses": 0, "last": match.date_played},
-                )
-                row["wins" if i_won else "losses"] += 1
-                row["last"] = max(row["last"], match.date_played)
-
-        rows = sorted(tally.values(), key=lambda r: r["last"], reverse=True)
+        rows = recent_opponents(player)
         for row in rows:
             row["played"] = row["wins"] + row["losses"]
             row["leading"] = row["wins"] > row["losses"]
@@ -1692,281 +1700,232 @@ class LeaderboardView(LoginRequiredMixin, TemplateView):
 
 @offline.offline_snapshot
 class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
-    """Detailed statistics comparison between two players"""
+    """The score between two players; without parameters, you and your rival.
+
+    The default pair is rendered at the plain URL, never redirected to: a
+    redirect is not saved for offline reading, and each URL with its query is
+    its own saved copy (`offline.md`), so a copy can't show the wrong pair.
+    """
 
     template_name = "pingpong/head_to_head.html"
 
+    FORM_LENGTH = 10
+    MATCH_LIMIT = 10
+    # Enough that months of the same rival don't hide everyone else.
+    OPPONENT_WINDOW = 200
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        player1_id = self.request.GET.get("player1")
-        player2_id = self.request.GET.get("player2")
+        viewer = getattr(self.request.user, "player", None)
+        opponents = self._opponents(viewer)
 
-        context["all_players"] = Player.objects.all()
+        asked = [self.request.GET.get(name) for name in ("player1", "player2")]
+        if any(asked):
+            player1, player2 = (self._asked_player(pk) for pk in asked)
+        elif opponents:
+            player1, player2 = viewer, opponents[0]["player"]
+        else:
+            player1 = player2 = None
 
-        if player1_id and player2_id:
-            player1 = get_object_or_404(Player, pk=player1_id)
-            player2 = get_object_or_404(Player, pk=player2_id)
-
-            # Try cache first (30 minute TTL). Everyone else's figures come
-            # from the matches they may see, so they neither read the shared
-            # entry (a leak) nor write it (wrong for the players).
-            h2h_cache_key = cache_utils.h2h_key(player1, player2)
+        has_pair = bool(player1 and player2 and player1 != player2)
+        in_pair = has_pair and viewer in (player1, player2)
+        context.update({
+            "viewer": viewer,
+            "has_pair": has_pair,
+            "in_pair": in_pair,
+            "has_point_comparison": False,
+            "same_player": bool(player1 and player1 == player2),
+            # Nobody to open on and nobody asked for: an empty state, unless
+            # this is staff without a player, who can only choose.
+            "is_empty": viewer is not None and not has_pair and not any(asked),
+            "others": [
+                {**row, "date_format": self._date_format(row["last"])}
+                for row in opponents
+                if not (in_pair and row["player"] in (player1, player2))
+            ],
+            "form": HeadToHeadForm(initial={"player1": player1, "player2": player2}),
+        })
+        if has_pair:
             use_cache = self._sees_every_match_of(player1, player2)
-            cached_h2h = cache.get(h2h_cache_key) if use_cache else None
-
-            if cached_h2h is not None:
-                context.update(cached_h2h)
-                context.update(self._prediction(player1, player2))
-                # Deliberately NOT part of the cached blob: the point fold has
-                # its own key and its own invalidation (cache_utils), so
-                # folding it in here would give one figure two TTLs and two
-                # ways to go stale.
-                context.update(
-                    self._point_comparison(
-                        player1, player2, cached_h2h.get("matches"), use_cache=True
-                    )
+            record = self._record(player1, player2, use_cache)
+            context.update(record)
+            context["sees_everything"] = use_cache
+            context.update(self._prediction(player1, player2))
+            # Deliberately NOT part of the cached record: the point fold has
+            # its own key and its own invalidation (cache_utils), so folding
+            # it in would give one figure two TTLs and two ways to go stale.
+            context.update(
+                self._point_comparison(
+                    player1, player2, record.get("matches"), use_cache=use_cache
                 )
-                return context
-
-            # Check if any 2v2 matches exist between these players
-            has_2v2_matches = (
-                Match.objects.filter(participants__player=player1)
-                .filter(participants__player=player2)
-                .filter(is_double=True)
-                .exists()
             )
-            context['has_2v2_matches'] = has_2v2_matches
-
-            # Get all confirmed 1v1 matches between these players
-            # Use is_confirmed=True for DB-level filtering
-            # A true 1v1: exactly two participants, one being each player.
-            all_matches = (
-                Match.objects.annotate(participant_count=Count('participants'))
-                .filter(participant_count=2, is_confirmed=True)
-                .filter(participants__player=player1)
-                .filter(participants__player=player2)
-                .prefetch_related("games", participants_prefetch())
-                .order_by("date_played", "pk")
-            )
-
-            matches = [cache_side_players(m) for m in all_matches]
-
-            # Orient each match from player1's perspective. The template read
-            # match.player1_score / player2_score, which nothing ever set, so
-            # the score column in the match table rendered blank.
-            for match in matches:
-                if match.cached_player1 == player1:
-                    match.player1_score = match.side1_score
-                    match.player2_score = match.side2_score
-                else:
-                    match.player1_score = match.side2_score
-                    match.player2_score = match.side1_score
-                match.player1_won = _player_won(player1, match)
-
-            if matches:
-                # Basic stats (matches is now a list, not QuerySet)
-                total_matches = len(matches)
-                player1_match_wins = len(
-                    [m for m in matches if _player_won(player1, m)]
-                )
-                player2_match_wins = len(
-                    [m for m in matches if _player_won(player2, m)]
-                )
-
-                # Game-level analysis
-                all_games = []
-                point_differences = []  # For the chart like yours
-                player1_game_wins = 0
-                player2_game_wins = 0
-                close_games = 0  # Decided by 2 points or less
-                player1_dominant = 0  # Won by 5+ points
-                player2_dominant = 0
-
-                for match in matches:
-                    games = match.games.all()
-                    for game in games:
-                        # Determine scores based on who was player1 in the match
-                        if match.cached_player1 == player1:
-                            p1_score = game.team1_score
-                            p2_score = game.team2_score
-                        else:
-                            p1_score = game.team2_score
-                            p2_score = game.team1_score
-
-                        diff = p1_score - p2_score
-                        point_differences.append(
-                            {
-                                "game_number": len(all_games) + 1,
-                                "difference": diff,
-                                "match_date": match.date_played,
-                                "p1_score": p1_score,
-                                "p2_score": p2_score,
-                            }
-                        )
-
-                        all_games.append(
-                            {
-                                "p1_score": p1_score,
-                                "p2_score": p2_score,
-                                "difference": abs(diff),
-                                "winner": player1 if diff > 0 else player2,
-                            }
-                        )
-
-                        # Count wins
-                        if diff > 0:
-                            player1_game_wins += 1
-                        else:
-                            player2_game_wins += 1
-
-                        # Close games
-                        if abs(diff) <= 2:
-                            close_games += 1
-
-                        # Dominant games
-                        if diff >= 5:
-                            player1_dominant += 1
-                        elif diff <= -5:
-                            player2_dominant += 1
-
-                total_games = len(all_games)
-
-                # Calculate averages
-                avg_point_diff = (
-                    sum(g["difference"] for g in all_games) / total_games
-                    if total_games > 0
-                    else 0
-                )
-
-                # Max margins
-                player1_max_margin = max(
-                    [g["difference"] for g in all_games if g["winner"] == player1],
-                    default=0,
-                )
-                player2_max_margin = max(
-                    [g["difference"] for g in all_games if g["winner"] == player2],
-                    default=0,
-                )
-
-                # Average scores
-                avg_p1_score = (
-                    sum(g["p1_score"] for g in all_games) / total_games
-                    if total_games > 0
-                    else 0
-                )
-                avg_p2_score = (
-                    sum(g["p2_score"] for g in all_games) / total_games
-                    if total_games > 0
-                    else 0
-                )
-
-                # Recent form (last 5 matches) - matches is already ordered by date_played
-                recent_matches = list(reversed(matches[-5:]))  # Get last 5 and reverse for desc order
-                player1_recent_wins = sum(
-                    1 for m in recent_matches if _player_won(player1, m)
-                )
-                player2_recent_wins = sum(
-                    1 for m in recent_matches if _player_won(player2, m)
-                )
-
-                # Match margins (for average margin per match chart)
-                match_margins = []
-                for match in matches:
-                    # From player1's side: negative when player1 lost.
-                    margin = (
-                        match.player1_score - match.player2_score
-                        if match.winner_side is not None
-                        else 0
-                    )
-
-                    match_margins.append(
-                        {
-                            "match_number": len(match_margins) + 1,
-                            "margin": margin,
-                            "date": match.date_played,
-                        }
-                    )
-
-                # Calculate average margin per match
-                cumulative_avg = []
-                running_total = 0
-                for i, m in enumerate(match_margins, 1):
-                    running_total += m["margin"]
-                    cumulative_avg.append(running_total / i)
-
-                h2h_data = {
-                    "player1": player1,
-                    "player2": player2,
-                    "has_data": True,
-                    "has_2v2_matches": has_2v2_matches,
-                    "total_matches": total_matches,
-                    "total_games": total_games,
-                    "player1_match_wins": player1_match_wins,
-                    "player2_match_wins": player2_match_wins,
-                    "player1_game_wins": player1_game_wins,
-                    "player2_game_wins": player2_game_wins,
-                    "player1_match_win_rate": (
-                        player1_match_wins / total_matches * 100
-                    )
-                    if total_matches > 0
-                    else 0,
-                    "player2_match_win_rate": (
-                        player2_match_wins / total_matches * 100
-                    )
-                    if total_matches > 0
-                    else 0,
-                    "player1_game_win_rate": (player1_game_wins / total_games * 100)
-                    if total_games > 0
-                    else 0,
-                    "player2_game_win_rate": (player2_game_wins / total_games * 100)
-                    if total_games > 0
-                    else 0,
-                    "close_games": close_games,
-                    "player1_dominant": player1_dominant,
-                    "player2_dominant": player2_dominant,
-                    "avg_point_diff": avg_point_diff,
-                    "player1_max_margin": player1_max_margin,
-                    "player2_max_margin": player2_max_margin,
-                    "avg_p1_score": avg_p1_score,
-                    "avg_p2_score": avg_p2_score,
-                    "player1_recent_wins": player1_recent_wins,
-                    "player2_recent_wins": player2_recent_wins,
-                    "recent_total": min(5, total_matches),
-                    "point_differences_json": json.dumps(
-                        point_differences, cls=DjangoJSONEncoder
-                    ),
-                    "match_margins_json": json.dumps(
-                        match_margins, cls=DjangoJSONEncoder
-                    ),
-                    "cumulative_avg_json": json.dumps(cumulative_avg),
-                    "matches": list(reversed(matches)),
-                }
-
-                # Cache for 30 minutes. The prediction is deliberately NOT in
-                # the blob: it depends on the viewer's rating system.
-                if use_cache:
-                    cache.set(h2h_cache_key, h2h_data, 1800)
-                context.update(h2h_data)
-                context.update(self._prediction(player1, player2))
-                context.update(
-                    self._point_comparison(
-                        player1, player2, h2h_data["matches"], use_cache=use_cache
-                    )
-                )
-            else:
-                h2h_data = {
-                    "player1": player1,
-                    "player2": player2,
-                    "has_data": False,
-                    "has_2v2_matches": has_2v2_matches,
-                }
-                if use_cache:
-                    cache.set(h2h_cache_key, h2h_data, 1800)
-                context.update(h2h_data)
-                context.update(self._prediction(player1, player2))
-                context.update(self._point_comparison(player1, player2, [], use_cache=use_cache))
-
+            if record["has_data"]:
+                context.update(self._presentation(record, viewer))
         return context
+
+    @staticmethod
+    def _date_format(moment):
+        """Day and month, plus the year once it is not this one."""
+        same_year = timezone.localtime(moment).year == timezone.localtime().year
+        return "j M" if same_year else "j M y"
+
+    @staticmethod
+    def _asked_player(pk):
+        """The player a query parameter names; None if blank, 404 if unknown."""
+        if not pk:
+            return None
+        try:
+            return get_object_or_404(Player, pk=int(pk))
+        except ValueError:
+            raise Http404("Not a player id")
+
+    def _opponents(self, viewer):
+        """Who the viewer has met in singles, latest first.
+
+        Doubles opponents only when there is no singles one: this page counts
+        singles, so they would open it on an empty record.
+        """
+        if viewer is None:
+            return []
+        return recent_opponents(
+            viewer, singles_only=True, limit=self.OPPONENT_WINDOW
+        ) or recent_opponents(viewer)
+
+    def _record(self, player1, player2, use_cache):
+        """The pair's confirmed singles and every figure read off them.
+
+        Cached for 30 minutes, but only for viewers who see every match of
+        the pair. Everyone else's figures come from the matches they may see,
+        so they neither read the shared entry (a leak) nor write it (wrong for
+        the players).
+        """
+        key = cache_utils.h2h_key(player1, player2)
+        record = cache.get(key) if use_cache else None
+        # An entry written before KAN-176 lacks the per-game scores.
+        if record is not None and (not record["has_data"] or "games" in record):
+            return record
+
+        record = {
+            "player1": player1,
+            "player2": player2,
+            "has_data": False,
+            "has_2v2_matches": Match.objects.filter(participants__player=player1)
+            .filter(participants__player=player2)
+            .filter(is_double=True)
+            .exists(),
+        }
+        # A true 1v1: exactly two participants, one being each player.
+        matches = [
+            cache_side_players(match)
+            for match in Match.objects.annotate(participant_count=Count("participants"))
+            .filter(participant_count=2, is_confirmed=True, winner_side__isnull=False)
+            .filter(participants__player=player1)
+            .filter(participants__player=player2)
+            .prefetch_related("games", participants_prefetch())
+            .order_by("date_played", "pk")
+        ]
+        if matches:
+            record.update(self._figures(player1, matches))
+        if use_cache:
+            cache.set(key, record, 1800)
+        return record
+
+    @staticmethod
+    def _figures(player1, matches):
+        """Everything counted from the matches (oldest first), per player."""
+        games = []  # (player1's points, player2's points), oldest first
+        for match in matches:
+            on_side_one = match.cached_player1 == player1
+            scores = (match.side1_score, match.side2_score)
+            match.player1_score, match.player2_score = scores if on_side_one else scores[::-1]
+            match.player1_won = _player_won(player1, match)
+            for game in match.games.all():
+                points = (game.team1_score, game.team2_score)
+                games.append(points if on_side_one else points[::-1])
+
+        wins = sum(match.player1_won for match in matches)
+        figures = {
+            "has_data": True,
+            "matches": matches[::-1],
+            "games": games,
+            "total_matches": len(matches),
+            "total_games": len(games),
+            "player1_match_wins": wins,
+            "player2_match_wins": len(matches) - wins,
+        }
+        for name, own in (("player1", games), ("player2", [g[::-1] for g in games])):
+            won = [(mine, theirs) for mine, theirs in own if mine > theirs]
+            figures[f"{name}_game_wins"] = len(won)
+            figures[f"{name}_close_wins"] = sum(
+                mine - theirs <= live_scoring.MIN_LEAD for mine, theirs in won
+            )
+            figures[f"{name}_biggest_win"] = max(
+                won, key=lambda game: (game[0] - game[1], game[0]), default=None
+            )
+            figures[f"{name}_avg_score"] = (
+                sum(mine for mine, _ in own) / len(own) if own else 0
+            )
+        return figures
+
+    def _presentation(self, record, viewer):
+        """What the page says about the record; cheap, so never cached."""
+        player1, player2 = record["player1"], record["player2"]
+        matches = record["matches"]
+        lead = record["player1_match_wins"] - record["player2_match_wins"]
+        # How many of the newest matches the same player won in a row.
+        run = next(iter(groupby(match.player1_won for match in matches)))[1]
+        recent = matches[: self.FORM_LENGTH][::-1]
+        for match in matches:
+            match.row_date_format = self._date_format(match.date_played)
+        return {
+            "lead": abs(lead),
+            "leader": (player1 if lead > 0 else player2) if lead else None,
+            "recent": recent,
+            "form_title": f"Last {len(recent)} meetings" if len(recent) > 1 else "Last meeting",
+            "run_winner": player1 if matches[0].player1_won else player2,
+            "run_length": len(list(run)),
+            "facts": self._facts(record),
+            "chart_data": {
+                "games": record["games"],
+                "names": [str(player1), str(player2)],
+                "hues": [player1.hue_hex, player2.hue_hex],
+            },
+            "latest_matches": matches[: self.MATCH_LIMIT],
+            "older_matches": matches[self.MATCH_LIMIT:],
+            "rematch": next((m for m in matches if m.can_rematch(viewer)), None)
+            if viewer
+            else None,
+        }
+
+    @staticmethod
+    def _facts(record):
+        """At most four rows for `_versus.html`; only those that say something."""
+
+        def both(name, show=str):
+            return {
+                "one": show(record[f"player1_{name}"]),
+                "two": show(record[f"player2_{name}"]),
+            }
+
+        facts = []
+        # After one match the games are the score at the top of the page.
+        if record["total_matches"] > 1:
+            facts.append({"label": "Games won", **both("game_wins", int)})
+        if record["player1_close_wins"] or record["player2_close_wins"]:
+            facts.append({
+                "label": f"Games won by {live_scoring.MIN_LEAD} points",
+                **both("close_wins", int),
+            })
+        if record["games"]:
+            facts.append({
+                "label": "Biggest win",
+                **both("biggest_win", lambda g: f"{g[0]}–{g[1]}" if g else "–"),
+            })
+            facts.append({
+                "label": "Average points a game",
+                **both("avg_score", lambda value: floatformat(value, 1)),
+            })
+        return facts
 
     def _sees_every_match_of(self, player1, player2):
         """May this viewer share the pair's cache entry?
@@ -1998,7 +1957,29 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
         return prediction
 
     @staticmethod
-    def _point_comparison(player1, player2, shared_matches, *, use_cache):
+    def _point_rows(one, two):
+        """The point record as `_versus.html` rows; a rate carries its counts."""
+
+        def rate(label, first, second):
+            row = {"label": label}
+            for key, value in (("one", first), ("two", second)):
+                row[key] = f"{floatformat(value.percent, 0)}%" if value.total else "–"
+                row[f"{key}_note"] = f"{value.won}/{value.total}" if value.total else ""
+            return row
+
+        rows = [
+            rate("Points won serving", one.serve, two.serve),
+            rate("Points won receiving", one.receive, two.receive),
+        ]
+        for label, first, second in (
+            ("Deuce games won", one.deuce.won, two.deuce.won),
+            ("Comebacks", one.comebacks, two.comebacks),
+        ):
+            if first or second:
+                rows.append({"label": label, "one": first, "two": second})
+        return rows
+
+    def _point_comparison(self, player1, player2, shared_matches, *, use_cache):
         """Both players' point records over the matches they shared (S2.7).
 
         **Restricted at the query level, never by subtracting a career.**
@@ -2015,13 +1996,6 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
         Absent when they have no shared live-scored matches: the existing
         head-to-head content is then unchanged.
         """
-        # A player compared with themselves would render two identical
-        # columns, which says nothing and reads as a bug. The rest of this
-        # page has the same quirk and is left as it is -- widening the fix is
-        # not this ticket -- but a new section need not repeat it.
-        if player1.pk == player2.pk:
-            return {"has_point_comparison": False}
-
         match_ids = [m.pk for m in (shared_matches or [])]
         if not match_ids:
             return {"has_point_comparison": False}
@@ -2037,6 +2011,7 @@ class HeadToHeadStatsView(LoginRequiredMixin, TemplateView):
             "has_point_comparison": True,
             "point_h2h_player1": one,
             "point_h2h_player2": two,
+            "point_rows": self._point_rows(one, two),
             "point_h2h_confident": (
                 one.serve.is_confident() and two.serve.is_confident()
             ),
