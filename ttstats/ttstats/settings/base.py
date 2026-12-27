@@ -182,6 +182,13 @@ AUTHENTICATION_BACKENDS = [
     'django.contrib.auth.backends.ModelBackend',     # Traditional password login
 ]
 
+# DRF is only here because django-otp-webauthn's ceremony endpoints use it, and
+# it is not in INSTALLED_APPS, so its default HTML renderer has no template: a
+# browser GET on a POST-only endpoint was a 500 instead of a 405.
+REST_FRAMEWORK = {
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+}
+
 # WebAuthn configuration
 OTP_WEBAUTHN_RP_NAME = "TTStats"
 # RP_ID must be a valid domain (not IP address)

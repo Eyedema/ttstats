@@ -289,6 +289,69 @@ class TestPlayerUpdateView:
         p.refresh_from_db()
         assert p.name == "Updated Name"
 
+    def test_other_user_cannot_open_form(self):
+        _, victim = _verified_user_with_player()
+        intruder, _ = _verified_user_with_player()
+        resp = _login_client(intruder).get(reverse("pingpong:player_edit", args=[victim.pk]))
+        assert resp.status_code == 403
+
+    def test_other_user_cannot_rename(self):
+        _, victim = _verified_user_with_player()
+        intruder, _ = _verified_user_with_player()
+        resp = _login_client(intruder).post(reverse("pingpong:player_edit", args=[victim.pk]), {
+            "name": "Hijacked",
+            "nickname": "",
+            "playing_style": "normal",
+            "notes": "",
+        })
+        assert resp.status_code == 403
+        victim.refresh_from_db()
+        assert victim.name != "Hijacked"
+
+    def test_regular_user_cannot_edit_unlinked_player(self):
+        u, _ = _verified_user_with_player()
+        guest = PlayerFactory()
+        resp = _login_client(u).get(reverse("pingpong:player_edit", args=[guest.pk]))
+        assert resp.status_code == 403
+
+    def test_staff_can_edit_any_player(self):
+        staff, _ = _staff_with_player()
+        _, other = _verified_user_with_player()
+        resp = _login_client(staff).get(reverse("pingpong:player_edit", args=[other.pk]))
+        assert resp.status_code == 200
+
+
+@pytest.mark.django_db
+class TestPlayerEditLinkVisibility:
+    """The Edit link is shown only to someone the edit view would let in."""
+
+    def _edit_url(self, player):
+        return reverse("pingpong:player_edit", args=[player.pk])
+
+    def test_detail_hides_edit_for_other_player(self):
+        _, victim = _verified_user_with_player()
+        intruder, _ = _verified_user_with_player()
+        resp = _login_client(intruder).get(reverse("pingpong:player_detail", args=[victim.pk]))
+        assert self._edit_url(victim) not in resp.content.decode()
+
+    def test_detail_shows_edit_for_own_player(self):
+        u, p = _verified_user_with_player()
+        resp = _login_client(u).get(reverse("pingpong:player_detail", args=[p.pk]))
+        assert self._edit_url(p) in resp.content.decode()
+
+    def test_list_shows_edit_only_for_own_player(self):
+        u, p = _verified_user_with_player()
+        _, other = _verified_user_with_player()
+        html = _login_client(u).get(reverse("pingpong:player_list")).content.decode()
+        assert self._edit_url(p) in html
+        assert self._edit_url(other) not in html
+
+    def test_list_shows_edit_for_every_player_to_staff(self):
+        staff, _ = _staff_with_player()
+        _, other = _verified_user_with_player()
+        html = _login_client(staff).get(reverse("pingpong:player_list")).content.decode()
+        assert self._edit_url(other) in html
+
 
 # ===========================================================================
 # MatchListView

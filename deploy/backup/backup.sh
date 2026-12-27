@@ -150,14 +150,17 @@ ENC_NAME="$DUMP_NAME.age"
 # --------------------------------------------------------------- check-ins
 checkin() {
     # Never fails the backup: a Sentry outage must not lose a night's dump.
-    local status=$1 url=$SENTRY_CRON_URL_BACKUP sep='?' body='{}'
+    local status=$1 url=$SENTRY_CRON_URL_BACKUP sep='?' body
     [ -n "$url" ] || return 0
     [ "$DRY_RUN" = 1 ] && return 0
     case "$url" in *\?*) sep='&' ;; esac
+    # Sentry reads the status from a JSON body, not from the query string: a
+    # body without it is a 422 (KAN-117).
+    body="{\"status\": \"$status\"}"
     # The first check-in of a run upserts the monitor (KAN-111): its schedule
     # lives here, next to deploy/cron/ttstats.cron, not in Sentry's UI.
     if [ "$status" = in_progress ]; then
-        body="{\"monitor_config\": {\"schedule\": {\"type\": \"crontab\", \"value\": \"$MONITOR_SCHEDULE\"}, \"timezone\": \"UTC\", \"checkin_margin\": $MONITOR_MARGIN, \"max_runtime\": $MONITOR_MAX_RUNTIME, \"failure_issue_threshold\": 1, \"recovery_threshold\": 1}}"
+        body="{\"status\": \"$status\", \"monitor_config\": {\"schedule\": {\"type\": \"crontab\", \"value\": \"$MONITOR_SCHEDULE\"}, \"timezone\": \"UTC\", \"checkin_margin\": $MONITOR_MARGIN, \"max_runtime\": $MONITOR_MAX_RUNTIME, \"failure_issue_threshold\": 1, \"recovery_threshold\": 1}}"
     fi
     if curl -fsS --max-time 10 --retry 2 -o /dev/null -X POST \
         -H 'Content-Type: application/json' --data "$body" \

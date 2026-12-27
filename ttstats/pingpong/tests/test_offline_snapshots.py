@@ -555,8 +555,10 @@ def _script_tags(html):
 class TestOfflineNavigable:
     """Which links on a saved copy may still open offline (snapshot_mode.js)."""
 
-    def test_is_the_allowlist_plus_the_scoreboard(self):
-        assert offline.OFFLINE_NAVIGABLE == offline.SNAPSHOT_ALLOWLIST | {"pingpong:live_scoreboard"}
+    def test_is_the_allowlist_plus_the_two_scoring_pages(self):
+        assert offline.OFFLINE_NAVIGABLE == offline.SNAPSHOT_ALLOWLIST | {
+            "pingpong:live_scoreboard", "pingpong:match_games",
+        }
 
     def test_one_anchored_pattern_per_name(self):
         sources = offline.offline_navigation_paths()

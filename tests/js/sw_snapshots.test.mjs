@@ -456,8 +456,8 @@ describe('snapshot partitions', () => {
 
   test('scoreboard partitions keep their own rule (snapshots flag irrelevant)', async () => {
     const { worker } = await setup();
-    await worker.storage.open(`ttstats-live-ttstats-v5-test-${ME}`);
+    await worker.storage.open(`ttstats-live-ttstats-v6-test-${ME}`);
     await announce(worker, { type: 'identity', identity: ME, snapshots: 'off' });
-    assert.equal(worker.storage.caches.has(`ttstats-live-ttstats-v5-test-${ME}`), true);
+    assert.equal(worker.storage.caches.has(`ttstats-live-ttstats-v6-test-${ME}`), true);
   });
 });

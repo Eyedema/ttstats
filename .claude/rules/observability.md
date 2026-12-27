@@ -52,6 +52,10 @@ Init runs in `settings/prod.py` at **import time**, to catch boot failures.
 - **Telemetry never raises**; `before_send` returns the event unmodified on error.
 - `LoggingIntegration`: INFO becomes breadcrumbs, ERROR (including the
   `pingpong.tenancy` canary) becomes an event.
+- **`DropEmptyExceptionFilter`** sits on the `django_otp_webauthn` logger
+  (attached in `apps.py`): the library logs `exception(None)` on every
+  *successful* passkey ceremony. Real failures still report. Remove it if an
+  upgrade past 0.3 stops doing that.
 - **4xx are not reported by default.** `SENTRY_CAPTURE_4XX` opts statuses in via
   `SentryHttpErrorMiddleware` (directly below WhiteNoise, fingerprinted by
   status + route). 403 is the one worth setting.

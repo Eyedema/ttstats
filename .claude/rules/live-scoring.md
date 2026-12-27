@@ -3,7 +3,6 @@ paths:
   - "ttstats/pingpong/live_scoring.py"
   - "ttstats/pingpong/point_stats.py"
   - "ttstats/pingpong/point_rollups.py"
-  - "ttstats/pingpong/views.py"
   - "ttstats/pingpong/live_ops.py"
   - "ttstats/pingpong/live_longpoll.py"
   - "ttstats/pingpong/tests/test_live_longpoll.py"
@@ -163,7 +162,8 @@ and the most dangerous duplicate is a retried match point.
   consumed seq + `last_seen_at`, stamped at most every 5 s), in the op's
   transaction, so the `live_sync` ceiling did not move.
 - `Match.live_rev` is +1 per op that changed the state, from any stream;
-  duplicates, gaps **and rule rejections** leave it alone.
+  duplicates, gaps **and rule rejections** leave it alone. On a non-live match
+  it is the between-games recorder's revision instead (`between-games.md`).
 - Access: a non-revoked scorer row (or `scorekeeper` on a row-less match), or
   staff. Revoked or row-less participant is 403; staff without a row writing
   to a shared match is 409 `not a scorer`.
@@ -379,7 +379,8 @@ Choices: `docs/decisions/kan-80-81-offline-client.md`; the epic as a whole:
   `redirect_url`**; the finish screen works offline indefinitely.
 - **A 403 is first retried once with a fresh CSRF token**: a page the worker
   served from cache can hold a token from an older secret, so `/live/state/`
-  returns `csrf_token` (`get_token`) and `fetchTransport` keeps it. Only a
+  returns `csrf_token` (`get_token`) and `fetchTransport` keeps it (the
+  between-games recorder shares it, with its own `encode`). Only a
   403 with the current token, or a login bounce, means signed out: that
   keeps the outbox and stops the loop until the user
   signs in (the login view honours a safe `next`). **Follow mode** (read-only)

@@ -123,7 +123,7 @@ Use `mocker.patch()` to avoid actual HTTP calls, emails, file operations
 # Testing (always use pytest, never Django's manage.py test)
 cd ttstats && python -m pytest --tb=short -q          # Run all tests
 cd ttstats && python -m pytest --co -q                # List all tests
-cd ttstats && python -m pytest ttstats/pingpong/tests/test_models.py  # Single file
+cd ttstats && python -m pytest pingpong/tests/test_models.py  # Single file
 cd ttstats && python -m pytest -k "TestMatch"         # Run by name pattern
 cd ttstats && python -m pytest --tb=long -x           # Stop on first failure, full traceback
 ```
