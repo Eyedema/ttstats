@@ -3,7 +3,6 @@ paths:
   - "ttstats/pingpong/live_scoring.py"
   - "ttstats/pingpong/point_stats.py"
   - "ttstats/pingpong/point_rollups.py"
-  - "ttstats/pingpong/views.py"
   - "ttstats/pingpong/live_ops.py"
   - "ttstats/pingpong/live_longpoll.py"
   - "ttstats/pingpong/tests/test_live_longpoll.py"
