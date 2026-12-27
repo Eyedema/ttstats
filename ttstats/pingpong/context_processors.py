@@ -28,6 +28,7 @@ TAB_FOR_URL_NAME = {
     'match_schedule': 'play',
     'game_add': 'play',
     'live_scoreboard': 'play',
+    'match_games': 'play',
     'scheduled_match_convert': 'play',
     'scheduled_match_edit': 'play',
 

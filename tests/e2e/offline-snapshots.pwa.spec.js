@@ -328,7 +328,7 @@ test.describe('whose copies (the data-leak boundary)', () => {
     const match = await readerMatchPath(page, net);
     for (const path of ['/pingpong/', '/pingpong/leaderboard/', match]) await visit(page, net, path);
     const [aPartition] = await snapshotCaches(page);
-    expect(aPartition).toMatch(/^ttstats-snap-ttstats-v5-[0-9a-f]{10}-[0-9a-f]{16}$/);
+    expect(aPartition).toMatch(/^ttstats-snap-ttstats-v6-[0-9a-f]{10}-[0-9a-f]{16}$/);
 
     await logout(page);
     await login(page, net, READER_B);

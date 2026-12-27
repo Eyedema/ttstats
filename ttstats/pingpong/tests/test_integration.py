@@ -427,6 +427,59 @@ class TestPagesSurviveADeletedPlayer:
 
 
 # ---------------------------------------------------------------------------
+# The between-games recorder: two friends, one phone, game scores only
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+class TestBetweenGamesIntegration:
+    def test_start_record_finish_confirm_rate(self):
+        ann, bob = _player("Ann Ace", username="ann"), _player("Bob Block", username="bob")
+        for player in (ann, bob):
+            player.user.profile.email_verified = True
+            player.user.profile.save()
+        client = _login(ann.user)
+
+        # 1. Start: the red option on Play, then only an opponent to choose.
+        resp = client.post(reverse("pingpong:match_add") + "?mode=games", {
+            "player2": bob.pk, "is_double": "False", "date_played": "2026-05-17T18:00",
+            "match_type": "casual", "best_of": "3", "start_games": "1",
+        })
+        match = Match.all_objects.latest("id")
+        assert resp.url == reverse("pingpong:match_games", args=[match.pk])
+        assert client.get(resp.url).status_code == 200
+
+        # 2. Each game is sent as the whole list on the last confirmed state.
+        sync = reverse("pingpong:match_games_sync", args=[match.pk])
+        base = {"rev": 0, "games": []}
+        for scores in ([(11, 7)], [(11, 7), (9, 11)], [(11, 7), (9, 11), (12, 10)]):
+            games = [
+                {"number": n, "side1": a, "side2": b} for n, (a, b) in enumerate(scores, start=1)
+            ]
+            resp = client.post(sync, {
+                "user_id": ann.user.pk,
+                "base_rev": base["rev"], "base_games": base["games"],
+                "games": games, "finish": len(scores) == 3,
+            }, content_type="application/json")
+            assert resp.status_code == 200
+            base = resp.json()
+        assert base["finished"] is True
+
+        # 3. The recorder is taken to confirm; the opponent confirms from theirs.
+        assert base["redirect_url"] == reverse("pingpong:match_confirm", args=[match.pk])
+        client.post(base["redirect_url"])
+        match.refresh_from_db()
+        assert match.winner_side == Side.ONE and not match.is_confirmed
+        _login(bob.user).post(reverse("pingpong:match_confirm", args=[match.pk]))
+        match.refresh_from_db()
+        assert match.is_confirmed
+
+        # 4. Rated once each.
+        rated = RatingChange.objects.filter(match=match, rating__season=None)
+        assert sorted(rated.values_list("player_id", flat=True)) == sorted([ann.pk, bob.pk])
+
+
+# ---------------------------------------------------------------------------
 # Flow 7: a season, from confirmed matches to the frozen archive (KAN-9)
 # ---------------------------------------------------------------------------
 

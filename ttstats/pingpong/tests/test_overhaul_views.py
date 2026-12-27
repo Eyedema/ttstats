@@ -189,12 +189,13 @@ class TestFixtures:
 
 @pytest.mark.django_db
 class TestPlayView:
-    def test_renders_the_three_ways_to_begin(self):
+    def test_renders_the_ways_to_begin(self):
         user, _ = _verified_user_with_player()
         resp = _login_client(user).get(reverse("pingpong:play"))
 
         assert resp.status_code == 200
         body = resp.content.decode()
+        assert "Record a match" in body
         assert "Score a game live" in body
         assert "Log a finished match" in body
         assert "Schedule a match" in body

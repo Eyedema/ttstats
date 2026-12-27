@@ -1,6 +1,7 @@
 import pytest
 
-from pingpong.models import MatchParticipant, ScheduledMatchParticipant, Side
+from pingpong import services
+from pingpong.models import Game, Match, MatchParticipant, ScheduledMatchParticipant, Side
 from pingpong.services import set_match_sides, set_scheduled_match_sides
 from .conftest import MatchFactory, PlayerFactory, ScheduledMatchFactory
 
@@ -81,3 +82,71 @@ class TestSetScheduledMatchSides:
         assert ScheduledMatchParticipant.objects.filter(
             scheduled_match=scheduled
         ).count() == 2
+
+
+A = (11, 5)  # side 1 wins
+B = (7, 11)  # side 2 wins
+
+
+def _games(*scores):
+    return [
+        {"number": n, "side1": s1, "side2": s2}
+        for n, (s1, s2) in enumerate(scores, start=1)
+    ]
+
+
+def _verified_player():
+    player = PlayerFactory(with_user=True)
+    player.user.profile.email_verified = True
+    player.user.profile.save()
+    return player
+
+
+@pytest.mark.django_db
+class TestReplaceGames:
+    """Why it is not a loop over Game.save(): each save completes the match on
+    whatever is stored at that moment, and recompute() never clears a winner."""
+
+    @pytest.fixture
+    def me(self):
+        return _verified_player()
+
+    @pytest.fixture
+    def short(self, me):
+        match = MatchFactory(player1=me, player2=_verified_player(), best_of=3)
+        services.replace_games(match, _games(A, B))
+        return Match.all_objects.get(pk=match.pk)
+
+    def test_swapping_two_winners_declares_nobody(self, short, mailoutbox):
+        services.replace_games(short, _games(B, A))
+        short.refresh_from_db()
+        assert short.winner_side is None
+        assert mailoutbox == []
+
+    def test_swapping_and_finishing_in_one_go_ends_with_the_right_winner(self, short, mailoutbox):
+        services.replace_games(short, _games(B, A, A))
+        short.refresh_from_db()
+        assert short.winner_side == Side.ONE
+        assert (short.team1_score_cache, short.team2_score_cache) == (2, 1)
+        assert len(mailoutbox) == 2
+
+    def test_the_loop_it_replaces_does_get_it_wrong(self, short):
+        """The control: if this ever passes the other way, the bulk writes are
+        no longer needed."""
+        for n, (one, two) in enumerate((B, A), start=1):
+            game = Game.all_objects.get(match=short, game_number=n)
+            game.match = short
+            game.team1_score, game.team2_score = one, two
+            game.save()
+        short.refresh_from_db()
+        assert short.winner_side is not None
+
+    def test_it_bumps_the_revision_and_drops_the_caches(self, short, me):
+        from django.core.cache import cache
+
+        key = f"pending_matches_{me.pk}"
+        cache.set(key, 99)
+        services.replace_games(short, _games(A))
+        assert cache.get(key) is None
+        short.refresh_from_db()
+        assert short.live_rev == 2

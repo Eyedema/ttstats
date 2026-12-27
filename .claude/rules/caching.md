@@ -27,6 +27,8 @@ the single source of the namespace.
   in Club A does not invalidate Club B.
 - Renaming a key is a **clean break**, never an overlap -- old keys survive a
   deploy in Redis.
+- **Never cache a per-viewer list under a club key**: the club prefix does not
+  separate members, so whoever warms it fills it for everyone (Today's "Lately").
 - A viewer with no club gets its own `noclub:` namespace.
 - **A player's keys are namespaced by that player's club, not the viewer's.**
 - **A cross-club match invalidates both clubs.**
