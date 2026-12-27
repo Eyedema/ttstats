@@ -54,9 +54,11 @@ PUBLIC_URL="${PUBLIC_URL:-https://pingpong.ubaldopuocci.org}"
 SMOKE_TIMEOUT="${SMOKE_TIMEOUT:-90}"
 SMOKE_INTERVAL="${SMOKE_INTERVAL:-2}"
 WAIT_TIMEOUT="${WAIT_TIMEOUT:-180}"
-# recreate (stop, then start: a gap) or rollout (start beside, then stop:
-# KAN-115). rollout needs Pangolin's target to be the `ttstats-web` alias.
-SWAP_MODE="${SWAP_MODE:-recreate}"
+# rollout (start beside, then stop: near-zero gap, KAN-115) or recreate
+# (stop, then start: a few seconds of 502s). rollout needs Pangolin's target to be the
+# `ttstats-web` alias, not a container name; recreate is the fallback if
+# that ever changes back.
+SWAP_MODE="${SWAP_MODE:-rollout}"
 STOP_GRACE="${STOP_GRACE:-30}"
 BACKUP_SCRIPT="${BACKUP_SCRIPT:-$REPO_ROOT/deploy/backup/backup.sh}"
 BACKUP_ENV_FILE="${BACKUP_ENV_FILE:-$REPO_ROOT/deploy/backup/backup.env}"
