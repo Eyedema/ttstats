@@ -30,7 +30,11 @@ How to verify any of this in a real browser: the `frontend-verification` skill.
   all by re-pointing it (KAN-146), so never name an amber colour directly.
 - Semantic aliases (`background`, `card`, `muted`, `primary`, ...) are remapped,
   not replaced. Don't reintroduce literal palette classes (`bg-white`,
-  `blue-100`): they can't flip with the theme.
+  `blue-100`) or raw `hsl()`: they can't flip with the theme.
+  `test_template_palette.py` sweeps for them; `theme-readability*.spec.js`
+  measures contrast in both themes (KAN-171).
+- White on `paddle` is 3.8:1. Where button text must reach 4.5:1, add
+  `bg-paddle-600`, as Notifications does.
 - **Radius is 0 everywhere, `rounded-full` included.** The live ball gets its
   circle from `.dot` in app.css.
 - **Player hues** come from `player_hues.py`, keyed on pk. Use
@@ -131,7 +135,8 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   `id`**, or every swap after the first silently does nothing.
 - Use `hx-push-url="true"` where a full submit used to be.
 - Tom Select hides the real `<select>`; re-dispatch a bubbling `change` from its
-  `onChange`.
+  `onChange`. Its styling is a token-only `<style>` block in `match_form.html`,
+  the one page that loads it (CSS byte budget), matched to `.field-input`.
 - `<body>` carries `hx-headers` with the CSRF token.
 - **`from:` in `hx-trigger` takes a CSS selector.** `[value!='custom']` threw and
   killed the leaderboard's Period control. Event filters need `new Function()`,

@@ -821,6 +821,19 @@ class TestMatchCreateView:
         })
         assert resp.status_code == 200  # re-renders form with error
 
+    def test_a_missing_opponent_marks_that_picker_in_error(self):
+        # `field-error` is what turns the picker's border red; its rules are
+        # in match_form.html and app.css.
+        u, _ = _verified_user_with_player()
+        resp = _login_client(u).post(reverse("pingpong:match_add"), {
+            "date_played": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+            "match_type": "casual",
+            "best_of": 5,
+        })
+        body = resp.content.decode()
+        assert re.search(r'field-error[^"]*">\s*<label[^>]*for="id_player2"', body)
+        assert not re.search(r'field-error[^"]*">\s*<label[^>]*for="id_player1"', body)
+
 
 # ===========================================================================
 # MatchUpdateView
