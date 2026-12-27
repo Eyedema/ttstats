@@ -935,8 +935,10 @@ class TestPushTextPerRecipient:
             written = RatingChange.objects.get(
                 match=match, player=player, rating__season=season
             )
-            assert bodies[user.pk].endswith(
-                f"Rating {round(written.glicko_new_rating)} ({written.glicko_change:+d})."
+            # Not at the end: what the match unlocked may follow (KAN-181).
+            assert (
+                f" Rating {round(written.glicko_new_rating)} ({written.glicko_change:+d})."
+                in bodies[user.pk]
             )
             assert "Elo" not in bodies[user.pk]
 

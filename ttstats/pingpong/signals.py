@@ -4,7 +4,7 @@ from django.dispatch import receiver
 from django_otp_webauthn.models import WebAuthnCredential
 
 from . import notifications
-from .achievements import check_achievements_for_player
+from .achievements import award_match_achievements
 from .cache_utils import invalidate_match_caches, invalidate_player_caches
 from .emails import send_match_confirmation_email, send_passkey_registered_email
 from .models import (
@@ -32,6 +32,20 @@ def create_user_profile(sender, instance, created, **kwargs):
             userprofile = UserProfile.objects.create(user=instance)
             userprofile.create_verification_token()
             userprofile.save()
+
+
+def _settle_if_confirmed(match):
+    """Ratings, then achievements, then the one result notification.
+
+    The only caller of all three, because the order is the contract:
+    achievements read the new ratings, and the notification is claimed once
+    per match, so a path that claimed it first would lose the awards from the
+    message for good. Each step is a no-op until the match is confirmed, and
+    safe to repeat.
+    """
+    apply_match_ratings(match)
+    award_match_achievements(match)
+    notifications.notify_match_confirmed(match)
 
 
 @receiver(post_save, sender=Match)
@@ -114,23 +128,13 @@ def handle_match_completion(sender, instance, created, **kwargs):
     #    recompute() persists with a queryset update, so no signal re-entry.
     instance.recompute()
 
-    # 4. Update ratings (only runs if confirmed)
-    apply_match_ratings(instance)
-
-    # 5. Check achievements (after ratings are updated)
-    if instance.is_confirmed and instance.winner_side:
-        all_players = list(instance.all_players)
-        for p in all_players:
-            check_achievements_for_player(p, instance)
-
-    # 6. Result + leaderboard pushes. Self-guarding: only the first caller
-    #    for a given match gets through (see notify_match_confirmed).
-    notifications.notify_match_confirmed(instance)
+    # 4. Ratings, achievements, result push (only if confirmed)
+    _settle_if_confirmed(instance)
 
     # Invalidate caches
     invalidate_match_caches(instance)
 
-    # 7. A championship's last match may be confirmed right here: the
+    # 5. A championship's last match may be confirmed right here: the
     #    auto-confirm bulk_create (and the no-verified-player case) fires no
     #    MatchConfirmation signal, which is the only other caller.
     if instance.is_confirmed and instance.championship_id:
@@ -139,7 +143,7 @@ def handle_match_completion(sender, instance, created, **kwargs):
 
 @receiver(post_save, sender=Match)
 def update_ratings_on_confirmation(sender, instance, created, **kwargs):
-    """Update ratings when match is confirmed"""
+    """Settle a match that some later save finds confirmed"""
     # Skip if this is being triggered by handle_match_completion
     # (to avoid double-processing when winner is just set)
     if getattr(instance, "_winner_just_set", False):
@@ -153,18 +157,12 @@ def update_ratings_on_confirmation(sender, instance, created, **kwargs):
     if instance.is_live:
         return
 
-    # Try to update ratings (has guards inside, safe to call anytime)
-    apply_match_ratings(instance)
-
-    # Same here: notify_match_confirmed is a no-op unless this is the first
-    # time the match reached "confirmed, Elo applied".
-    instance.refresh_from_db()
-    notifications.notify_match_confirmed(instance)
+    _settle_if_confirmed(instance)
 
 
 @receiver(post_save, sender=MatchConfirmation)
 def update_ratings_on_match_confirmation(sender, instance, created, **kwargs):
-    """Update ratings when a player confirms a match"""
+    """Settle the match when the last player it needed confirms"""
     if created:
         match = instance.match
 
@@ -174,18 +172,7 @@ def update_ratings_on_match_confirmation(sender, instance, created, **kwargs):
         # Refresh the denormalized fields (no signal re-entry -- see recompute)
         match.recompute()
 
-        # Try to update ratings for the match (has guards inside, safe to call anytime)
-        apply_match_ratings(match)
-
-        # Check achievements (after ratings are updated)
-        if match.is_confirmed and match.winner_side:
-            all_players = list(match.all_players)
-            for p in all_players:
-                check_achievements_for_player(p, match)
-
-        # This is the path that fires when the last player confirms, so it is
-        # usually the one that actually sends the result push.
-        notifications.notify_match_confirmed(match)
+        _settle_if_confirmed(match)
 
         # Invalidate caches
         invalidate_match_caches(match)

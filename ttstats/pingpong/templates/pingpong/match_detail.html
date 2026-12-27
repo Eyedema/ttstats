@@ -145,6 +145,28 @@ no winner yet) is stated in words instead.
     {% endif %}
   </section>
 
+  {% comment %}
+  What this match earned, for everyone in it (KAN-181). Absent, not empty:
+  most matches earn nothing. `unlocks` is [] until the match is confirmed.
+  {% endcomment %}
+  {% if unlocks %}
+  <section class="pt-6" data-unlocked>
+    {% include 'pingpong/_section.html' with title="Unlocked" %}
+    <div class="divide-y divide-court-line">
+      {% for unlock in unlocks %}
+      {% player_url unlock.player "achievements" as achievements_url %}
+      <{% if achievements_url %}a href="{{ achievements_url }}"{% else %}div{% endif %} class="flex items-stretch gap-3 py-3" data-unlock>
+        <span class="{{ unlock.player|hue }} hue-bar w-1"></span>
+        <div class="min-w-0 flex-1 space-y-2">
+          <p class="text-[12.5px] font-semibold text-muted-foreground"><span class="font-extrabold text-bone">{{ unlock.player.name }}</span> · {{ unlock.achievement.description }}</p>
+          {% include 'pingpong/_achievement_badge.html' with achievement=unlock.achievement earned=True only %}
+        </div>
+      </{% if achievements_url %}a{% else %}div{% endif %}>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {# ---------------------------------------------------------------- #}
   {# Games.                                                            #}
   {# ---------------------------------------------------------------- #}

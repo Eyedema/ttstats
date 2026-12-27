@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { applyProdCSP } = require('./helpers');
+const { applyProdCSP, openMomentumMatch } = require('./helpers');
 
 /**
  * The shared page parts (KAN-173) on the pages that use them, in one theme.
@@ -47,9 +47,8 @@ module.exports = function pageComponentCases(test) {
   });
 
   test('match detail: the section heading is a label over a drawn 2px rule', async ({ page }) => {
-    await page.goto('/pingpong/');
-    const row = page.locator('main [data-match-row]').filter({ hasText: 'E2E Momentum' }).first();
-    await page.goto(await row.getAttribute('href'));
+    // Not from Today: "Lately" has five rows, and earlier specs can fill them.
+    await openMomentumMatch(page);
 
     const heading = page.getByRole('heading', { level: 2, name: 'Momentum' });
     await expect(heading).toBeVisible();

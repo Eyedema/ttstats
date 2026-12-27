@@ -190,6 +190,7 @@ before you read what.
         {% if play_again.my_score > play_again.their_score %}You won{% else %}You lost{% endif %}
         <span class="n">{{ play_again.my_score }}–{{ play_again.their_score }}</span> last time
         · best of {{ play_again.match.best_of }}
+        {% if play_again.unlocked %}<span class="block text-bone" data-testid="play-again-unlocked">You unlocked {{ play_again.unlocked }}.</span>{% endif %}
       </p>
       {% include 'pingpong/_rematch_button.html' with match=play_again.match %}
     </div>
