@@ -167,7 +167,7 @@ class TestWhatIsListed:
         when = date(2025, 6, 10)
         _played(when, [_player("Bob")], [_player("Carol")])
         text = _text(_layout(_get(client, when), "list"))
-        assert "Bob v Carol" in text and "Won" not in text
+        assert "Bob vs Carol" in text and "Won" not in text
 
     @pytest.mark.parametrize("layout", ["list", "grid"])
     def test_doubles_show_names(self, client, me, layout):

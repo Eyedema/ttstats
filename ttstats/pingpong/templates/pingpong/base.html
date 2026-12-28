@@ -6,7 +6,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>{% block title %}Table Tennis Tracker{% endblock %}</title>
+    <title>{% block title %}TTStats{% endblock %}</title>
 
     <!-- Dark is the base palette, light is the override, and the viewer's
          system setting drives it. Declaring both here means form controls and
@@ -198,7 +198,7 @@
     <aside class="vt-sidebar hidden lg:fixed lg:inset-y-0 lg:left-0 lg:flex lg:w-64 lg:flex-col lg:overflow-y-auto
                   border-r-2 border-court-line bg-court-raised">
         <a href="{% url 'pingpong:dashboard' %}" class="block border-b-2 border-court-line px-4 py-5">
-            <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-paddle">Table tennis</p>
+            <p class="text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Table tennis</p>
             <h1 class="text-title">TTStats</h1>
         </a>
 
@@ -235,7 +235,7 @@
                 {% icon "menu" size="lg" %}
             </button>
             <span class="mr-auto min-w-0">
-                <span class="vt-title block truncate text-heading">{% block nav_title %}TTStats{% endblock %}</span>
+                <span class="vt-title block truncate text-heading" {% block nav_heading %}role="heading" aria-level="1"{% endblock %}>{% block nav_title %}TTStats{% endblock %}</span>
                 {% if active_club %}
                 {# Same reason as the sidebar kicker: the club must be legible #}
                 {# without opening the drawer, or every screen is ambiguous    #}
@@ -260,7 +260,7 @@
     {# heights plus their safe areas -- pb-tabbar is a single token so the #}
     {# padding and the bar can never disagree about how tall the bar is.   #}
     {# ------------------------------------------------------------------ #}
-    <main class="lg:ml-64 pt-[calc(60px+env(safe-area-inset-top,0px))] pb-tabbar lg:pt-0 lg:pb-0">
+    <main class="lg:ml-64 pt-header pb-tabbar lg:pt-0 lg:pb-0">
         {% comment %}
         "Saved copy" banner (KAN-145). display:none on every live page (rules
         inlined in <head>), so it is absent from the accessibility tree too.
@@ -271,7 +271,7 @@
         covering it, and never touches the tab bar. Neutral surface: not
         amber (live only), not red (actions only).
         {% endcomment %}
-        <div class="snapshot-banner sticky top-[calc(60px+env(safe-area-inset-top,0px))] z-20 border-b-2 border-court-edge bg-court-overlay lg:top-0"
+        <div class="snapshot-banner sticky top-header z-20 border-b-2 border-court-edge bg-court-overlay lg:top-0"
              data-snapshot-banner role="status">
             <p class="flex items-center gap-2 py-2 pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] text-[13px] font-semibold leading-snug text-bone lg:px-6">
                 {% icon "wifi-off" size="sm" css="flex-none text-bone-dim" %}

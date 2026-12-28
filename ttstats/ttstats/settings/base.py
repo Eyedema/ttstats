@@ -221,7 +221,7 @@ WEBPUSH_ENABLED = bool(VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)
 # template so a fork/rename does not mean editing JSON.
 PWA_APP_NAME = 'TTStats'
 PWA_APP_SHORT_NAME = 'TTStats'
-PWA_APP_DESCRIPTION = 'Table tennis matches, Elo and championships.'
+PWA_APP_DESCRIPTION = 'Table tennis matches, ratings and cups.'
 PWA_THEME_COLOR = '#0f172a'
 PWA_BACKGROUND_COLOR = '#0f172a'
 

@@ -57,7 +57,7 @@ def _html(response):
 
 def _wrapper(html, field):
     """The _field.html block around ``field``: label, control and errors."""
-    start = html.rindex("<div", 0, html.index(f'<label class="text-sm font-medium leading-none" for="id_{field}"'))
+    start = html.rindex("<div", 0, re.search(rf'<label [^>]*for="id_{field}"', html).start())
     start = html.rindex('<div class="space-y-2', 0, start)
     following = html.find('<div class="space-y-2', start + 1)
     return html[start:following if following > 0 else None]
@@ -78,7 +78,7 @@ class TestEveryFormPage:
         for title, response in _pages(client, me).items():
             html = _html(response)
             assert re.search(r"<title>\s*[^<]+ - TTStats\s*</title>", html), title
-            assert re.search(r'class="vt-title[^"]*">' + title + "<", html), title
+            assert re.search(r'vt-title[^>]*>' + title + "<", html), title
 
     def test_nothing_of_the_old_design(self, client, me):
         for title, response in _pages(client, me).items():
@@ -96,6 +96,13 @@ class TestEveryFormPage:
 
 
 class TestCupForm:
+    def test_the_edit_form_names_the_status_like_the_cup_page(self, client, me):
+        cup = ChampionshipFactory(created_by=me, status="in_progress")
+        page = _html(client.get(reverse("pingpong:championship_detail", args=[cup.pk])))
+        form = _html(client.get(reverse("pingpong:championship_edit", args=[cup.pk])))
+        assert "Running" in page
+        assert re.search(r'<option value="in_progress" selected>\s*Running\s*</option>', form)
+
     def test_only_optional_fields_are_folded(self, client):
         """A required field in closed <details> blocks the submit in silence."""
         folded = _html(client.get(reverse(CREATE))).split("<details", 1)[1].split("</details>")[0]
@@ -125,7 +132,7 @@ class TestCupForm:
     def test_a_private_cup_without_players_says_so_in_the_picker(self, client):
         html = _html(client.post(reverse(CREATE), _cup(is_public=None)))
         picker = html.split('id="private-participants-section"')[1].split("</fieldset>")[0]
-        assert "must have at least 2 participants" in picker
+        assert "must have at least 2 players" in picker
 
     def test_too_many_players_is_beside_the_maximum(self, client):
         players = [PlayerFactory().pk for _ in range(3)]
@@ -149,7 +156,7 @@ class TestCupForm:
         """Same single message as before, now on a field."""
         form = ChampionshipCreateForm(_cup(registration_deadline=""))
         assert dict(form.errors) == {
-            "registration_deadline": ["Registration deadline is required for public championships"]
+            "registration_deadline": ["Registration deadline is required for an open cup"]
         }
 
     def test_both_kinds_are_on_the_page_without_script(self, client):

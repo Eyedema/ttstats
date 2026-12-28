@@ -3,6 +3,7 @@
 
 {% block title %}{{ championship.name }} - TTStats{% endblock %}
 {% block nav_title %}Cup{% endblock %}
+{% block nav_heading %}{% endblock %}{# the page has its own h1 #}
 
 {% comment %}
 One championship, in the order of what matters now: what it is and what you can
@@ -106,7 +107,7 @@ but are not in the standings until both sides confirm.
       <p class="mt-1 break-words text-heading">vs {{ my_next.opponent_label }}</p>
       <p class="mt-0.5 text-[12.5px] font-semibold text-muted-foreground">{{ my_next.scheduled_date|date:"D j M" }} · {{ my_next.scheduled_time|time:"H:i" }}{% if my_next.location %} · {{ my_next.location.name }}{% endif %}</p>
       {% if my_next.can_record %}
-      <a href="{% url 'pingpong:scheduled_match_convert' my_next.pk %}" class="btn-paddle mt-3 w-full">Record result</a>
+      <a href="{% url 'pingpong:scheduled_match_convert' my_next.pk %}" class="btn-paddle mt-3 w-full">Record the result</a>
       {% elif my_next.result %}
       <a href="{% url 'pingpong:match_detail' my_next.result.pk %}" class="btn-paddle mt-3 w-full">Continue the match</a>
       {% endif %}

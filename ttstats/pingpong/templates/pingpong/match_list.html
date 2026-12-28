@@ -14,7 +14,7 @@ December 2025. A match being scored right now is not in here
 {% endcomment %}
 
 {% block content %}
-<div class="mx-auto max-w-3xl space-y-6 pt-2.5 lg:pt-0">
+<div class="mx-auto max-w-3xl space-y-6">
   {% if matches %}
   {% regroup matches by date_played|date:"F Y" as months %}
   {% for month in months %}

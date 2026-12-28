@@ -71,7 +71,7 @@ before you read what.
       <span class="min-w-0 flex-1">
         <span class="label-cap block">Match in progress</span>
         <span class="mt-1 block text-[18px] font-extrabold leading-tight tracking-[-0.02em]">
-          You <span class="n">{{ match.my_games }} – {{ match.their_games }}</span> {{ match.opponent }}
+          You <span class="n">{{ match.my_games }}–{{ match.their_games }}</span> {{ match.opponent }}
         </span>
       </span>
       <span class="flex flex-none items-center gap-1.5 text-[13px] font-extrabold text-paddle">Continue {% icon "arrow-right" size="sm" %}</span>
@@ -94,7 +94,7 @@ before you read what.
         <span class="{{ lobby.host|hue }} hue-bar w-1"></span>
         <div class="flex min-w-0 flex-1 items-center gap-3 p-2.5">
           <div class="min-w-0 flex-1">
-            <p class="text-[15px] font-extrabold leading-tight">{{ lobby.host.name }} is waiting for an opponent</p>
+            <p class="break-words text-[15px] font-extrabold leading-tight">{{ lobby.host.name }} is waiting for an opponent</p>
             <p class="mt-0.5 text-[12px] font-semibold text-muted-foreground">
               Best of {{ lobby.best_of }}{% if lobby.location %} · {{ lobby.location.name }}{% endif %} · started {{ lobby.created_at|timesince }} ago
             </p>
@@ -128,7 +128,7 @@ before you read what.
         <span class="{{ row.opponent|hue }} hue-bar w-1"></span>
         <div class="min-w-0 flex-1 p-2.5">
           <a href="{% url 'pingpong:match_detail' row.match.pk %}" class="block">
-            <p class="text-[15px] font-extrabold leading-tight">
+            <p class="break-words text-[15px] font-extrabold leading-tight">
               {% if row.their_score > row.my_score %}
                 {{ row.opponent_label }} says they beat you {{ row.their_score }}–{{ row.my_score }}
               {% else %}
@@ -150,11 +150,11 @@ before you read what.
           <div class="mt-2 flex gap-px">
             <form method="post" action="{% url 'pingpong:match_confirm' row.match.pk %}" class="flex-1">
               {% csrf_token %}
-              <button type="submit" class="btn-confirm min-h-[40px] w-full text-[13px]">
+              <button type="submit" class="btn-confirm w-full text-[13px]">
                 {% if row.their_score > row.my_score %}Yeah, they did{% else %}That's right{% endif %}
               </button>
             </form>
-            <a href="{% url 'pingpong:match_detail' row.match.pk %}" class="btn-ghost min-h-[40px] text-[13px]">Dispute</a>
+            <a href="{% url 'pingpong:match_detail' row.match.pk %}" class="btn-ghost text-[13px]">Dispute</a>
           </div>
         </div>
       </article>
@@ -163,18 +163,8 @@ before you read what.
 
     {% else %}
     {# Empty states get a headline and one action, never an illustration. #}
-    <div class="surface p-4">
-      <div class="mb-3 flex gap-1" aria-hidden="true">
-        <span class="h-1 w-5 bg-court-line"></span>
-        <span class="h-1 w-5 bg-court-line"></span>
-        <span class="h-1 w-5 bg-court-line"></span>
-      </div>
-      <p class="text-heading">All square</p>
-      <p class="mt-1 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">
-        Nobody owes you a confirmation. Suspiciously peaceful.
-      </p>
-      <a href="{% url 'pingpong:play' %}" class="btn-paddle mt-3 w-full">Go start something</a>
-    </div>
+    {% url 'pingpong:play' as play_url %}
+    {% include 'pingpong/_empty.html' with title="All square" text="Nobody owes you a confirmation. Suspiciously peaceful." action_url=play_url action_label="Go start something" only %}
     {% endif %}
   </section>
 
@@ -185,7 +175,7 @@ before you read what.
   <section class="surface flex" data-testid="play-again">
     <span class="{{ play_again.opponent|hue }} hue-bar w-1"></span>
     <div class="min-w-0 flex-1 p-3">
-      <h2 class="text-[15px] font-extrabold leading-tight">Play again vs {{ play_again.opponent_label }}</h2>
+      <h2 class="break-words text-[15px] font-extrabold leading-tight">Play again vs {{ play_again.opponent_label }}</h2>
       <p class="mb-3 mt-0.5 text-[12px] font-semibold text-muted-foreground">
         {% if play_again.my_score > play_again.their_score %}You won{% else %}You lost{% endif %}
         <span class="n">{{ play_again.my_score }}–{{ play_again.their_score }}</span> last time
@@ -211,7 +201,7 @@ before you read what.
          class="surface flex items-center gap-2.5 px-3 py-2.5">
         <span class="{{ r.player|hue }} hue-bar w-1 h-7"></span>
         <span class="min-w-0 flex-1">
-          <span class="block text-[14px] font-extrabold leading-tight">{{ r.player.name }}</span>
+          <span class="block break-words text-[14px] font-extrabold leading-tight">{{ r.player.name }}</span>
           <span class="block text-[11px] font-semibold text-muted-foreground">
             {% if r.leading %}you lead{% elif r.wins == r.losses %}dead level{% else %}they lead{% endif %}
             over your last {{ r.played }}
@@ -231,14 +221,14 @@ before you read what.
   <section>
     {% include 'pingpong/_section.html' with title="On the calendar" %}
 
-    <div class="space-y-2">
+    <div class="divide-y divide-court-line">
       {% for f in fixtures %}
-      <a href="{% url 'pingpong:scheduled_match_detail' f.scheduled_match.pk %}" class="flex items-center gap-3">
+      <a href="{% url 'pingpong:scheduled_match_detail' f.scheduled_match.pk %}" class="flex min-h-[44px] items-center gap-3 py-2">
         <span class="n w-14 flex-none text-[12px] font-semibold text-muted-foreground">{{ f.scheduled_match.scheduled_date|date:"D d" }}</span>
         <span class="{{ f.opponent|hue }} hue-bar w-1 h-5"></span>
-        <span class="flex-1 truncate text-[13.5px] font-semibold">vs {{ f.opponent_label }} · {{ f.scheduled_match.scheduled_time|time:"H:i" }}</span>
+        <span class="min-w-0 flex-1 break-words text-[13.5px] font-semibold">vs {{ f.opponent_label }} · {{ f.scheduled_match.scheduled_time|time:"H:i" }}</span>
         {% if f.is_championship %}
-        <span class="text-[10px] font-extrabold uppercase tracking-[0.1em] text-ball">cup</span>
+        <span class="text-[10px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">cup</span>
         {% endif %}
       </a>
       {% endfor %}

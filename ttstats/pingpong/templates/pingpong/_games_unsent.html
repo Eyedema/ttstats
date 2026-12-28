@@ -24,11 +24,12 @@ repeated markup compresses to almost nothing.
       </span>
     </a>
   </template>
+  {# In here, so that Play's first block is still the first in its stack. #}
+  <script>
+    addEventListener('pageshow', function load() {
+      try { if (!/ttstats:games:/.test(Object.keys(localStorage))) return; } catch (err) { return; }
+      removeEventListener('pageshow', load);
+      document.head.append(Object.assign(document.createElement('script'), { src: "{% static 'pingpong/js/match_games_notice.js' %}" }));
+    });
+  </script>
 </section>
-<script>
-  addEventListener('pageshow', function load() {
-    try { if (!/ttstats:games:/.test(Object.keys(localStorage))) return; } catch (err) { return; }
-    removeEventListener('pageshow', load);
-    document.head.append(Object.assign(document.createElement('script'), { src: "{% static 'pingpong/js/match_games_notice.js' %}" }));
-  });
-</script>

@@ -23,19 +23,34 @@ How to verify any of this in a real browser: the `frontend-verification` skill.
 
 - **Colour resolves through CSS custom properties.** `tailwind.config.js` maps
   every colour to `rgb(var(--token) / <alpha-value>)`; `app.css` declares the
-  triples. **Dark is the base, light is the override.** Only surfaces flip;
-  paddle red, ball amber, confirmed green and the eight player hues don't.
+  triples. **Dark is the base, light is the override.** Surfaces flip; paddle
+  red, ball amber and the eight player hues don't. Colour used **as text** does:
+  `text-paddle` and `text-ball` resolve to `--paddle-ink` / `--ball-ink`, and
+  `.hue-text` is mixed with the text colour in light. Green is one darker token
+  there. Every pair is 4.5:1: `test_palette_contrast.py`.
 - Red = the action you can take. **Amber = live right now, nowhere else** (not
-  warnings, not "pending"). Green = confirmed by both sides. Every amber
-  utility goes through `--ball` (`ball`, `warning`): a saved copy mutes them
-  all by re-pointing it (KAN-146), so never name an amber colour directly.
+  warnings, not "pending"). Green = confirmed by both sides. Amber
+  comes only from `.label-live` / `.live-dot`, through `--ball` and
+  `--ball-ink`: a saved copy mutes it by re-pointing both (KAN-146).
 - Semantic aliases (`background`, `card`, `muted`, `primary`, ...) are remapped,
   not replaced. Don't reintroduce literal palette classes (`bg-white`,
   `blue-100`) or raw `hsl()`: they can't flip with the theme.
-  `test_template_palette.py` sweeps for them; `theme-readability*.spec.js`
-  measures contrast in both themes (KAN-171).
-- White on `paddle` is 3.8:1. Where button text must reach 4.5:1, add
-  `bg-paddle-600`, as Notifications does.
+- **`test_template_palette.py` keeps the old style out** (KAN-185): literal or
+  raw colours, emoji, shadows, gradients, rounded corners, amber outside live
+  matches, unsized icons, and old names. The app says **Cup, Everyone, All
+  matches, TTStats**; "championship" is for code. An exception goes in its
+  allow list with a reason.
+- **`consistency*.spec.js` walks the main pages** in both themes: contrast, one
+  h1, named controls, focus ring, no sideways scroll at 390px or 200% text. Add
+  a new page to `MORE_PAGES`.
+- White on `paddle` is 3.8:1, so a red surface with text is `bg-paddle-600`;
+  `.btn-paddle` already is.
+- `spacing.header` is the phone header's height: `<main>` and anything pinned
+  under it use it. A page adds no top gap of its own.
+- **The phone header's title is the page's h1.** A page with its own `<h1>`
+  empties `{% block nav_heading %}`.
+- **`break-words` is `overflow-wrap: anywhere`** (app.css), so a name in a flex
+  row wraps instead of widening the page. Put it on every name not truncated.
 - **Radius is 0 everywhere, `rounded-full` included.** The live ball gets its
   circle from `.dot` in app.css.
 - **Player hues** come from `player_hues.py`, keyed on pk. Use
@@ -59,8 +74,8 @@ page has its own `size`, `level`, `note` or `text`.
 | --- | --- | --- |
 | `_player_tile.html` | `player`, [`size="lg"`] | The hue square with an initial: list row, or page header with `lg`. Decoration, so print the name beside it (`player_link`). `None` gives "?". |
 | `_section.html` | `title`, [`level`=2, `link_url`, `link_label`] | Every section heading. The content follows as a sibling. |
-| `_match_row.html` | `match`, [`pov`, `date_format`="D d", `partner`, `details`] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. With `details` (a history, KAN-179): whole names, "Ada beat Bob", then state, cup or non-casual type in words; needs `select_related("championship")`. |
-| `_pager.html` | `page_obj`, [`label`="Pages", `previous`, `next`, `query`] | Previous / Next under a paginated list; pass "Newer" and "Older" for a history. `query` keeps the page's filters, already encoded. One page renders nothing. |
+| `_match_row.html` | `match`, [`pov`, `date_format`="D d", `partner`, `details`] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. Names wrap. With `details` (a history, KAN-179): whole names, "Ada beat Bob", then state, cup or non-casual type in words; needs `select_related("championship")`. |
+| `_pager.html` | `page_obj`, [`label`="Pages", `previous`, `next`, `query`, `anchor`] | Previous / Next under a paginated list; pass "Newer" and "Older" for a history. `query` keeps the page's filters, already encoded. `anchor`: the list's id when it isn't at the top. One page renders nothing. |
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
 | `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
@@ -172,7 +187,7 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   `id`**, or every swap after the first silently does nothing.
 - Use `hx-push-url="true"` where a full submit used to be.
 - Tom Select hides the real `<select>`; re-dispatch a bubbling `change` from its
-  `onChange`. Its styling is a token-only `<style>` block in `match_form.html`,
+  `onChange`, and mark it `aria-hidden`: it has lost its label. Its styling is a token-only `<style>` block in `match_form.html`,
   the one page that loads it (CSS byte budget), matched to `.field-input`.
 - `<body>` carries `hx-headers` with the CSRF token.
 - **`from:` in `hx-trigger` takes a CSS selector.** `[value!='custom']` threw and
@@ -185,8 +200,7 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   context: `label`, `help`, `badge`, `wrapper_class`.
 - `StyledFormMixin` puts `.field-input` on every widget; add it to new forms.
   Don't paste Tailwind strings into Python.
-- **In a view, use `append_widget_class(field, css)`**; `widget.attrs.update(
-  {"class": ...})` drops `field-input`.
+- `widget.attrs.update({"class": ...})` drops `field-input`: don't.
 - Choice lists live in forms.py (`BEST_OF_CHOICES`).
 - **The new-match and schedule forms open on the last match's settings**
   (`LastMatchDefaultsMixin`, KAN-129); the query string wins (`best_of`,

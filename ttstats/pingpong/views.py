@@ -78,17 +78,6 @@ def _parse_live_timestamp(value):
         return None
 
 
-def append_widget_class(field, css):
-    """Add classes to a field's widget without discarding what is there.
-
-    `widget.attrs.update({"class": ...})` replaces the attribute outright,
-    which silently drops the shared `field-input` styling that
-    StyledFormMixin applied.
-    """
-    existing = field.widget.attrs.get("class", "")
-    field.widget.attrs["class"] = f"{existing} {css}".strip()
-
-
 def participants_prefetch(lookup="participants", scheduled=False):
     """Prefetch participants with their player/user/profile in one go.
 
@@ -735,7 +724,6 @@ class PlayerDetailView(LoginRequiredMixin, DetailView):
             "point_stats": stats,
             "point_cells": cells,
             "point_serve_confident": serve_confident,
-            "point_receive_confident": receive_confident,
         }
 
     def _calculate_streaks(self, matches):
@@ -1722,8 +1710,6 @@ class LeaderboardView(LoginRequiredMixin, TemplateView):
         )
         context.update({
             "scope_form": form,
-            "is_default_scope": chosen == defaults or fell_back,
-            "current_season": current,
             "fell_back_to_all_time": fell_back,
         })
         return context
@@ -2123,7 +2109,7 @@ class PlayerRegistrationView(CreateView):
         # invite flow hooks into this view rather than forking it -- a second
         # registration path would drift from this one, which already creates
         # the Player, sends verification and logs the user in.
-        invited_club = consume_pending_invite(self.request, user=user)
+        consume_pending_invite(self.request, user=user)
         verification_url = self.request.build_absolute_uri(
             reverse_lazy(
                 "pingpong:email_verify", args=[user.profile.email_verification_token]
@@ -2156,7 +2142,6 @@ class PlayerRegistrationView(CreateView):
             {
                 "email": user.email,
                 "username": user.username,
-                "invited_club": invited_club,
                 "live_join_pending": PENDING_LIVE_JOIN_SESSION_KEY in self.request.session,
             },
         )
@@ -2450,7 +2435,7 @@ class CalendarView(LoginRequiredMixin, TemplateView):
             row.partner = " and ".join(p.name for p in mine[0] if p != viewer)
         else:
             mine, theirs = sides
-            row.heading = f"{mine[1]} v {theirs[1]}"
+            row.heading = f"{mine[1]} vs {theirs[1]}"
             row.partner = ""
         row.first_player = mine[0][0] if mine[0] else None
         row.other_player = theirs[0][0] if theirs[0] else None
@@ -2602,8 +2587,6 @@ class ScheduledMatchDetailView(LoginRequiredMixin, DetailView):
             ),
             day=scheduled_match.scheduled_date,
         )
-        context['team1_win_pct'] = t1_pct
-        context['team2_win_pct'] = t2_pct
 
         # The viewer's side first, as on the calendar.
         viewer = getattr(user, "player", None)
@@ -3021,7 +3004,7 @@ class ChampionshipCreateView(LoginRequiredMixin, CreateView):
         try:
             form.instance.created_by = self.request.user.player
         except (AttributeError, Player.DoesNotExist):
-            messages.error(self.request, "You need a player profile to create championships")
+            messages.error(self.request, "You need a player profile to create a cup")
             return redirect('pingpong:championship_list')
 
         # Save championship
@@ -3041,17 +3024,17 @@ class ChampionshipCreateView(LoginRequiredMixin, CreateView):
                 if championship.generate_schedule():
                     messages.success(
                         self.request,
-                        f"Championship '{championship.name}' created successfully! Schedule generated with {championship.scheduled_matches.count()} matches."
+                        f"Cup '{championship.name}' created successfully! Schedule generated with {championship.scheduled_matches.count()} matches."
                     )
                 else:
                     messages.warning(
                         self.request,
-                        f"Championship created but schedule generation failed. Add more participants."
+                        "Cup created, but its schedule could not be made. Add more players."
                     )
         else:
             messages.success(
                 self.request,
-                f"Championship '{championship.name}' created! Registration is now open."
+                f"Cup '{championship.name}' created! Registration is now open."
             )
 
         return response
@@ -3080,7 +3063,7 @@ class ChampionshipEditView(LoginRequiredMixin, UpdateView):
             return Championship.objects.none()
 
     def form_valid(self, form):
-        messages.success(self.request, "Championship updated successfully!")
+        messages.success(self.request, "Cup updated successfully!")
         return super().form_valid(form)
 
     def get_success_url(self):
@@ -3120,7 +3103,7 @@ class ChampionshipRegisterView(LoginRequiredMixin, View):
         else:
             messages.error(
                 request,
-                "Unable to register. Championship may be full, registration "
+                "Unable to register. The cup may be full, registration "
                 "closed, or one of you is already entered."
             )
 
@@ -3135,16 +3118,16 @@ class ChampionshipStartView(LoginRequiredMixin, View):
 
         # Check permissions
         if not championship.user_can_edit(request.user):
-            messages.error(request, "You don't have permission to start this championship")
+            messages.error(request, "You don't have permission to start this cup")
             return redirect('pingpong:championship_detail', pk=pk)
 
         # Check if championship can be started
         if championship.status != Championship.Status.REGISTRATION:
-            messages.error(request, "Championship is not in registration phase")
+            messages.error(request, "This cup is not open for registration")
             return redirect('pingpong:championship_detail', pk=pk)
 
         if championship.current_participants_count < 2:
-            messages.error(request, "Need at least 2 participants to start championship")
+            messages.error(request, "A cup needs at least 2 entries to start")
             return redirect('pingpong:championship_detail', pk=pk)
 
         with transaction.atomic():
@@ -3155,17 +3138,17 @@ class ChampionshipStartView(LoginRequiredMixin, View):
                 pk=championship.pk, status=Championship.Status.REGISTRATION
             ).update(status=Championship.Status.SCHEDULED)
             if not claimed:
-                messages.error(request, "Championship is not in registration phase")
+                messages.error(request, "This cup is not open for registration")
                 return redirect('pingpong:championship_detail', pk=pk)
 
             if not championship.generate_schedule():
                 transaction.set_rollback(True)  # undo the claim: still in registration
-                messages.error(request, "Failed to generate championship schedule")
+                messages.error(request, "The cup's schedule could not be made")
                 return redirect('pingpong:championship_detail', pk=pk)
 
         messages.success(
             request,
-            f"Championship started! Generated {championship.scheduled_matches.count()} matches."
+            f"Cup started! Generated {championship.scheduled_matches.count()} matches."
         )
         return redirect('pingpong:championship_detail', pk=pk)
 
@@ -3185,12 +3168,12 @@ class ChampionshipUnregisterView(LoginRequiredMixin, View):
         # You can only withdraw the entry you are part of.
         entry = championship.entries.filter(members__player=player).first()
         if entry is None:
-            messages.error(request, "You are not registered for this championship")
+            messages.error(request, "You are not registered for this cup")
             return redirect('pingpong:championship_detail', pk=pk)
 
         # Check if championship allows unregistration
         if championship.status != Championship.Status.REGISTRATION:
-            messages.error(request, "Cannot unregister after championship has started")
+            messages.error(request, "Cannot unregister after the cup has started")
             return redirect('pingpong:championship_detail', pk=pk)
 
         label = str(entry)
@@ -3224,7 +3207,7 @@ class ScheduledMatchEditView(LoginRequiredMixin, UpdateView):
         # Only allow editing championship scheduled matches by organizer/staff
         if self.object.championship:
             if not self.object.championship.user_can_edit(request.user):
-                messages.error(request, "Only the championship organizer can edit scheduled matches.")
+                messages.error(request, "Only the cup's organizer can edit scheduled matches.")
                 return redirect('pingpong:championship_detail', pk=self.object.championship.pk)
         else:
             # For non-championship scheduled matches, check the match's own permissions

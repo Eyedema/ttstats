@@ -147,7 +147,7 @@ _match_details.html, which is that section, turns validation back on.
   {% if is_complete %}
   <section>
     {% include 'pingpong/_section.html' with title="Result" %}
-    <p class="text-heading">{{ object.side1_label }} vs {{ object.side2_label }}</p>
+    <p class="break-words text-heading">{{ object.side1_label }} vs {{ object.side2_label }}</p>
     <p class="mt-1 text-sm"><span class="n">{{ object.team1_score }}–{{ object.team2_score }}</span> · {{ object.winner_label }} won</p>
     <p class="mt-1 text-sm text-muted-foreground">{{ object.date_played|date:"D j M Y H:i" }} · {{ object.get_match_type_display }} · Best of {{ object.best_of }}</p>
     <p class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
@@ -157,7 +157,7 @@ _match_details.html, which is that section, turns validation back on.
   </section>
   {% elif object %}
   <div>
-    <p class="text-heading">{{ object.side1_label }} vs {{ object.side2_label }}</p>
+    <p class="break-words text-heading">{{ object.side1_label }} vs {{ object.side2_label }}</p>
     <p class="mt-1 text-sm text-muted-foreground">{% if object.is_double %}Doubles{% else %}Singles{% endif %}</p>
   </div>
   {% endif %}
@@ -224,7 +224,7 @@ _match_details.html, which is that section, turns validation back on.
 
     {% if object %}
     <div class="grid gap-3 sm:grid-cols-2">
-      <button type="submit" class="btn-paddle w-full bg-paddle-600">
+      <button type="submit" class="btn-paddle w-full">
         {% icon "check" size="sm" css="flex-none" %}
         Save changes
       </button>
@@ -314,6 +314,9 @@ _match_details.html, which is that section, turns validation back on.
                     select.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             });
+            // Tom Select takes the label with it: what is left is a second
+            // picker, off screen and without a name.
+            select.setAttribute('aria-hidden', 'true');
         });
 
         function toggleDoublesMode() {
@@ -330,7 +333,6 @@ _match_details.html, which is that section, turns validation back on.
             const main = actions.find(b => !b.disabled);
             actions.forEach(function (b) {
                 b.classList.toggle('btn-paddle', b === main);
-                b.classList.toggle('bg-paddle-600', b === main);
                 b.classList.toggle('btn-ghost', b !== main);
             });
         }

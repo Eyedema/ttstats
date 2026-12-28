@@ -739,18 +739,6 @@ class TestMatchFormRepopulatesOnError:
         field = re.search(r'<input[^>]*name="date_played"[^>]*>', body)
         assert field and 'value="2026-02-02T14:30"' in field.group(0)
 
-    def test_locking_a_control_keeps_its_shared_styling(self):
-        """`widget.attrs.update({"class": ...})` replaces the attribute and
-        drops `field-input`; append_widget_class must not.
-        """
-        from pingpong.forms import ScheduledMatchForm
-        from pingpong.views import append_widget_class
-
-        field = ScheduledMatchForm().fields["player1"]
-        append_widget_class(field, "bg-muted cursor-not-allowed")
-        classes = field.widget.attrs["class"].split()
-        assert {"field-input", "bg-muted", "cursor-not-allowed"} <= set(classes)
-
     def test_every_error_is_shown_not_just_the_first(self):
         """_field.html loops over field.errors; templates used to print
         .errors.0 and silently drop the rest."""

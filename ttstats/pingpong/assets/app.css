@@ -56,12 +56,17 @@
   --bone-dim: 207 216 230;
   --bone-muted: 139 151 173;
 
+  /* `--paddle` is lines, bars and rings. As text it is too dim on either theme's
+     surfaces (3.3:1 on bone), so words use `--paddle-ink`, and a button that
+     carries white text uses `--paddle-600` (4.8:1). test_palette_contrast.py. */
   --paddle: 239 68 68;
+  --paddle-ink: 245 101 101;
   --paddle-600: 220 38 38;
   --paddle-700: 185 28 28;
   --paddle-foreground: 255 255 255;
 
   --ball: 245 158 11;
+  --ball-ink: 245 158 11; /* the same amber, as text */
   --ball-foreground: 11 18 32;
 
   --confirmed: 34 197 94;
@@ -76,7 +81,6 @@
      reads as a bruise, so light mode softens it below. The 2px red top edge
      -- the part that actually says "this is the layer above" -- does not
      change, because that is the signal and this is only depth. */
-  --overlay-shadow: 0 18px 40px rgb(0 0 0 / 0.55);
 
   /* QR code ink and paper (KAN-163). Deliberately absent from the light
      override below and never inverted for dark: phone scanners expect dark
@@ -87,9 +91,9 @@
 
 /* Only surfaces flip. Paddle, ball and every player hue are identities and are
    byte-identical across themes -- a rivalry must not change colour because
-   someone turned on light mode. Confirmed green is the one exception: #22c55e
-   on bone fails contrast, so it darkens to #16a34a while staying the same
-   green in meaning. */
+   someone turned on light mode. What does change is colour used as text: red,
+   amber and green all fail 4.5:1 on bone, so their inks darken. Green is one
+   token for both jobs, since a confirm button carries white text. */
 @media (prefers-color-scheme: light) {
   :root {
     color-scheme: light;
@@ -104,13 +108,14 @@
     --bone-dim: 51 62 82;
     --bone-muted: 90 99 118;
 
-    --confirmed: 22 163 74;
+    --paddle-ink: 168 25 25;
+    --ball-ink: 161 74 7;
+
+    --confirmed: 20 122 58;
     --confirmed-foreground: 255 255 255;
 
     --scrim: 15 23 42;
     --scrim-opacity: 0.45;
-
-    --overlay-shadow: 0 10px 24px rgb(15 23 42 / 0.12);
   }
 }
 
@@ -124,13 +129,13 @@
    Kept outside @layer components so a hue always wins over the utility that
    set the element's default background. */
 .hue-1 { --hue: #38bdf8; --hue-ink: #04121c; }
-.hue-2 { --hue: #ef4444; --hue-ink: #ffffff; }
+.hue-2 { --hue: #ef4444; --hue-ink: #140406; }
 .hue-3 { --hue: #22c55e; --hue-ink: #04140a; }
 .hue-4 { --hue: #f97316; --hue-ink: #1a0a00; }
-.hue-5 { --hue: #ec4899; --hue-ink: #ffffff; }
+.hue-5 { --hue: #ec4899; --hue-ink: #140406; }
 .hue-6 { --hue: #14b8a6; --hue-ink: #04140f; }
 .hue-7 { --hue: #eab308; --hue-ink: #16130a; }
-.hue-8 { --hue: #a855f7; --hue-ink: #ffffff; }
+.hue-8 { --hue: #a855f7; --hue-ink: #140406; }
 
 @layer base {
   /* Tailwind's preflight resets borders to `currentColor`, so the app's
@@ -151,11 +156,20 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* iOS zooms the viewport when a focused input's font-size is under 16px. */
+  /* iOS zooms the viewport when a focused input's font-size is under 16px,
+     and rounds native controls unless told not to. */
   input,
   select,
   textarea {
     font-size: 16px;
+    border-radius: 0;
+    accent-color: theme('colors.bone.DEFAULT');
+  }
+
+  /* One focus ring for the keyboard, on every surface and both themes. */
+  :focus-visible {
+    outline: 2px solid theme('colors.bone.DEFAULT');
+    outline-offset: 2px;
   }
 
   /* Alpine is deferred, so anything driven by x-show is briefly visible
@@ -265,6 +279,14 @@
     color: var(--hue, theme('colors.bone.DEFAULT'));
   }
 
+  /* A bright hue is unreadable as text on bone (yellow 1.7:1), so there it is
+     mixed with the text colour. The bar beside it keeps the exact hue. */
+  @media (prefers-color-scheme: light) {
+    .hue-text {
+      color: color-mix(in srgb, var(--hue) 50%, rgb(var(--bone)));
+    }
+  }
+
   /* --- Type specimens ----------------------------------------------------- */
 
   /* Tabular, heavy, tight. Every number that is a *score* or a *rating* wears
@@ -325,7 +347,7 @@
   /* Red is the action you can take. If it is red, tapping it starts or
      changes something. */
   .btn-paddle {
-    @apply btn bg-paddle text-paddle-foreground;
+    @apply btn bg-paddle-600 text-paddle-foreground;
   }
 
   /* Green is agreement, not an action of yours -- confirming a match is
@@ -354,6 +376,26 @@
 
   textarea.field-input {
     @apply h-auto min-h-[80px];
+  }
+
+  /* Safari rounds a native select whatever its radius says. The arrow is two
+     triangles in the text colour, so it follows the theme without an image. */
+  select.field-input {
+    appearance: none;
+    padding-right: 2.25rem;
+    text-overflow: ellipsis;
+    background-image:
+      linear-gradient(45deg, transparent 50%, theme('colors.bone.muted') 50%),
+      linear-gradient(-45deg, transparent 50%, theme('colors.bone.muted') 50%);
+    background-position: right 17px center, right 12px center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+  }
+
+  /* The CSRF token is a form's first child, and `space-y` would put a gap
+     above the first thing you can see. */
+  form[class*='space-y-'] > input[type='hidden']:first-child + * {
+    margin-top: 0 !important;
   }
 
   /* Django stamps `error_css_class` on the field wrapper when the field has
@@ -409,43 +451,6 @@
 
   .overlay-scrim {
     background: rgb(var(--scrim) / var(--scrim-opacity));
-  }
-
-  /* --- Tables that collapse into stacked cards on small screens ----------- */
-  @media (max-width: 768px) {
-    .mobile-stack-table {
-      display: block;
-    }
-
-    .mobile-stack-table thead {
-      display: none;
-    }
-
-    .mobile-stack-table tbody {
-      display: block;
-    }
-
-    .mobile-stack-table tr {
-      display: block;
-      margin-bottom: 1rem;
-      border: 1px solid theme('colors.border');
-      padding: 1rem;
-      background: theme('colors.card.DEFAULT');
-    }
-
-    .mobile-stack-table td {
-      display: flex;
-      justify-content: space-between;
-      padding: 0.5rem 0;
-      border: none;
-    }
-
-    .mobile-stack-table td:before {
-      content: attr(data-label);
-      font-weight: 600;
-      margin-right: 1rem;
-      color: theme('colors.muted.foreground');
-    }
   }
 
   /* --- Live scoreboard tap zones ------------------------------------------
@@ -535,7 +540,7 @@ html.ptr-on { overscroll-behavior-y: contain; }
 .ptr {
   position: fixed;
   left: 50%;
-  top: calc(60px + env(safe-area-inset-top, 0px));
+  top: theme('spacing.header');
   z-index: 25;
   display: flex;
   align-items: center;
@@ -603,7 +608,6 @@ html.ptr-on { overscroll-behavior-y: contain; }
   font-size: 13.5px;
   font-weight: 700;
   line-height: 1.3;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
 
 .toast-icon { width: 1rem; height: 1rem; flex: none; }
@@ -641,7 +645,7 @@ html.ptr-on { overscroll-behavior-y: contain; }
   position: fixed;
   left: 0;
   right: 0;
-  top: calc(60px + env(safe-area-inset-top, 0px));
+  top: theme('spacing.header');
   z-index: 25;
   display: block;
   padding: 0.125rem 1rem;
@@ -666,14 +670,15 @@ html.ptr-on { overscroll-behavior-y: contain; }
    Amber means live RIGHT NOW, and a saved copy is not now: every amber cue
    on it (the header's live dot, Today's "Live now" block, a live match's
    badges) would be a lie. Every amber class in the app resolves through
-   --ball (text-ball, bg-ball, label-live, live-dot, and the `warning` alias
-   in tailwind.config.js), so re-pointing the token at the muted one mutes
-   them all, including any added later. The pulse is the other live signal.
+   --ball or, as text, --ball-ink (bg-ball, text-ball, label-live, live-dot),
+   so re-pointing the two at the muted one mutes them all, including any added
+   later. The pulse is the other live signal.
    Outside @layer so no layered rule can outrank it; e2e asserts no amber is
    computed anywhere on a saved Today with a live match
    (offline-read-only.pwa.spec.js). */
 html[data-freshness='snapshot'] {
   --ball: var(--bone-muted);
+  --ball-ink: var(--bone-muted);
   --ball-foreground: var(--court);
 }
 
@@ -689,6 +694,12 @@ html[data-freshness='snapshot'] .live-dot {
 }
 
 @layer utilities {
+  /* `anywhere`, not Tailwind's `break-word`: only this lets a flex item get
+     narrower than its longest word, and some surnames are wider than a phone. */
+  .break-words {
+    overflow-wrap: anywhere;
+  }
+
   /* htmx swaps this class on during a request. */
   .htmx-indicator {
     display: none;

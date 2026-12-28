@@ -19,7 +19,7 @@ of starting again above it.
 {% endcomment %}
 
 {% block content %}
-<div class="mx-auto max-w-7xl space-y-6 pt-2.5 lg:pt-0">
+<div class="mx-auto max-w-7xl space-y-6">
   <section data-testid="coming-up">
     {% include 'pingpong/_section.html' with title="Coming up" only %}
     {% if upcoming_matches %}
@@ -42,7 +42,7 @@ of starting again above it.
     {% else %}
     <p class="text-[13.5px] font-semibold text-muted-foreground">Nothing planned yet.</p>
     {% endif %}
-    <a href="{% url 'pingpong:match_schedule' %}" class="btn-paddle mt-3">Schedule a match</a>
+    <a href="{% url 'pingpong:match_schedule' %}" class="btn-paddle mt-3 w-full lg:w-auto">Schedule a match</a>
   </section>
 
   <section id="month" class="scroll-mt-20" data-testid="month">

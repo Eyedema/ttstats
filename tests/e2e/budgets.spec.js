@@ -36,14 +36,16 @@ const BUDGETS = {
   // the offline_snapshots flag on, which the e2e user has off. Chart.js alone is ~60 KB compressed, so it cannot
   // land on a page budgeted without it. S10.1 baseline (gzip) is in
   // docs/decisions/kan-119-performance.md.
+  // KAN-185 set every row to what the page weighs now plus about 1%, room
+  // for CI and a laptop compressing slightly differently.
   //                  js KB      css KB     total KB      requests
-  dashboard:       { js: 45.5, css: 8.75, total: 110, requests: 13 }, // 38.7 / 8.0 / 101.6 / 11
-  play:            { js: 45.5, css: 8.75, total: 109, requests: 13 }, // 38.7 / 8.0 / 101.0 / 11
-  leaderboard:     { js: 45.5, css: 8.75, total: 111, requests: 13 }, // 38.7 / 8.0 / 102.6 / 11
-  'match list':    { js: 45.5, css: 8.75, total: 110, requests: 13 }, // 45.2 / 8.5 / 108.3 / 13 (KAN-179: less HTML)
-  'match detail':  { js: 108, css: 8.75, total: 175, requests: 14 }, // 98.8 / 8.0 / 163.5 / 12
-  'player detail': { js: 108, css: 8.75, total: 175, requests: 14 }, // 105.3 / 8.6 / 172.5 / 14 (KAN-174: less HTML)
-  'head-to-head':  { js: 108, css: 8.75, total: 178, requests: 14 }, // 98.8 / 8.0 / 165.9 / 12
+  dashboard:       { js: 45.5, css: 7.75, total: 110, requests: 13 }, // 45.2 / 7.5 / 108.5 / 13
+  play:            { js: 45.5, css: 7.75, total: 109, requests: 13 }, // 45.2 / 7.5 / 107.7 / 13
+  leaderboard:     { js: 45.5, css: 7.75, total: 110, requests: 13 }, // 45.2 / 7.5 / 108.9 / 13
+  'match list':    { js: 45.5, css: 7.75, total: 108.5, requests: 13 }, // 45.2 / 7.5 / 107.2 / 13
+  'match detail':  { js: 106, css: 7.75, total: 173, requests: 14 }, // 105.3 / 7.5 / 171.2 / 14
+  'player detail': { js: 106, css: 7.75, total: 173, requests: 14 }, // 105.3 / 7.5 / 171.5 / 14
+  'head-to-head':  { js: 106, css: 7.75, total: 172, requests: 14 }, // 105.3 / 7.5 / 170.6 / 14
 };
 
 // WebKit, like Safari, only advertises Brotli over HTTPS. Prod is HTTPS, so

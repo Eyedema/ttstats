@@ -136,7 +136,7 @@ module.exports = function cupPlayerFormsCases(test, { theme, js = true }) {
     await page.locator('#id_start_date').fill(day(7));
     await submit(page, 'Create cup');
     const error = page.locator('.field-error').filter({ has: page.locator('#id_registration_deadline') });
-    await expect(error).toContainText('Registration deadline is required for public championships');
+    await expect(error).toContainText('Registration deadline is required for an open cup');
     await expectOnScreen(error);
     await expect(page.locator('#id_name')).toHaveValue(LONG);
     await expectGoodForm(page);
@@ -149,7 +149,7 @@ module.exports = function cupPlayerFormsCases(test, { theme, js = true }) {
     await page.locator('#id_registration_deadline').fill(day(9));
     await page.getByLabel('Open to the whole club').uncheck();
     await submit(page, 'Create cup');
-    await expectOnScreen(page.getByText('Registration deadline must be before championship start date'));
+    await expectOnScreen(page.getByText('Registration deadline must be before the start date'));
     await expectOnScreen(page.locator('#id_registration_deadline'));
     await expect(picker(page)).toBeVisible();
   });
@@ -182,7 +182,7 @@ module.exports = function cupPlayerFormsCases(test, { theme, js = true }) {
     await page.getByLabel('Open to the whole club').uncheck();
     await pick(page, 'Bruno Keller');
     await submit(page, 'Create cup');
-    const refused = picker(page).getByText('must have at least 2 participants');
+    const refused = picker(page).getByText('must have at least 2 players');
     await expectOnScreen(refused);
     await expect(page.getByLabel('Bruno Keller')).toBeChecked();
     await expectGoodForm(page);
