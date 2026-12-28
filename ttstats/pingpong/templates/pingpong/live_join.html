@@ -12,14 +12,14 @@ gets a real page with the specific reason, never a 500 or Django's 403
 {% endcomment %}
 
 {% block content %}
-<div class="mx-auto max-w-md space-y-5 py-6" data-testid="live-join" data-state="{{ state }}">
+<div class="mx-auto max-w-md space-y-5" data-testid="live-join" data-state="{{ state }}">
 
   {% if state == "invalid" or state == "ended" %}
   <div class="space-y-4">
     {% icon "circle-x" css="w-10 h-10 text-muted-foreground" %}
     <h2 class="text-title">This link doesn't work</h2>
     <p class="text-[15px] font-semibold text-muted-foreground">{% if state == "invalid" %}This join link is not valid.{% else %}{{ reason }}{% endif %}</p>
-    <a href="{% url 'pingpong:dashboard' %}" class="btn-paddle min-h-[48px] w-full bg-paddle-600">Go to Today</a>
+    <a href="{% url 'pingpong:dashboard' %}" class="btn-paddle min-h-[48px] w-full">Go to Today</a>
   </div>
 
   {% else %}

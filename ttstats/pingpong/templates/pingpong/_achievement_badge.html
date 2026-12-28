@@ -16,7 +16,7 @@ only: "Earned" is left to screen readers, for a list that is all earned),
 <div class="flex items-center gap-3" data-achievement-badge>
   <span class="flex h-10 w-10 flex-none items-center justify-center {% if not earned %}border border-dashed border-court-edge text-muted-foreground{% elif achievement.tier == 'gold' %}bg-bone text-court{% elif achievement.tier == 'silver' %}border-2 border-bone-muted{% elif achievement.tier == 'bronze' %}border border-court-edge{% else %}bg-court-line{% endif %}" data-badge-icon>{% icon achievement.icon size="md" %}</span>
   <span class="min-w-0">
-    <span class="block text-[15px] font-extrabold leading-tight{% if not earned %} text-muted-foreground{% endif %}">{{ achievement.name }}</span>
+    <span class="block break-words text-[15px] font-extrabold leading-tight{% if not earned %} text-muted-foreground{% endif %}">{{ achievement.name }}</span>
     {% if achievement.tier != 'none' or not compact and not describe %}
     <span class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[12px] font-semibold text-muted-foreground">
       {% if achievement.tier != 'none' %}

@@ -73,7 +73,12 @@ directly under the table whenever either state is on screen.
   {% endif %}
 
   {% else %}
-  <div class="surface p-6">
+  <div class="surface p-4">
+    <div class="mb-3 flex gap-1" aria-hidden="true">
+      <span class="h-1 w-5 bg-court-line"></span>
+      <span class="h-1 w-5 bg-court-line"></span>
+      <span class="h-1 w-5 bg-court-line"></span>
+    </div>
     <p class="text-heading">Nobody is rated here yet</p>
     <p class="mt-1 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">
       {% if rating_scope.season %}
@@ -83,9 +88,9 @@ directly under the table whenever either state is on screen.
       {% endif %}
     </p>
     {% if rating_scope.season %}
-      <a href="{% url 'pingpong:leaderboard' %}?season=all&amp;format={{ rating_scope.format }}" class="btn-paddle mt-4 w-full">See all-time</a>
+      <a href="{% url 'pingpong:leaderboard' %}?season=all&amp;format={{ rating_scope.format }}" class="btn-paddle mt-3 w-full">See all-time</a>
     {% else %}
-      <a href="{% url 'pingpong:play' %}" class="btn-paddle mt-4 w-full">Go start something</a>
+      <a href="{% url 'pingpong:play' %}" class="btn-paddle mt-3 w-full">Go start something</a>
     {% endif %}
   </div>
   {% endif %}
@@ -97,7 +102,7 @@ directly under the table whenever either state is on screen.
       {% for player in unrated_players %}
       <li class="flex items-center gap-2 border-b border-court-line px-3 py-2 last:border-b-0">
         <span class="{{ player|hue }} hue-bar h-4 w-1"></span>
-        {% player_link player css="min-w-0 flex-1 truncate text-[14px] font-bold" %}
+        {% player_link player css="-my-3 min-w-0 flex-1 truncate py-3 text-[14px] font-bold" %}
         {% include 'pingpong/_rating_status.html' with status='unrated' %}
       </li>
       {% endfor %}

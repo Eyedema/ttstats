@@ -3,10 +3,12 @@
 One match on one line; the whole row is the link. Put rows in a
 `divide-y divide-court-line` wrapper.
 
-Neutral ("Ada v Bob 3–1", the loser muted) or, with `pov`, from that
+Neutral ("Ada vs Bob 3–1", the loser muted) or, with `pov`, from that
 player's side ("vs Bob 3–1 Won", the opponent's hue as a bar). A `pov` who
 is not in the match gets the neutral row. Green is "agreed by both sides", so
 a win nobody has confirmed yet is not green.
+
+Names wrap, never cut: the end of a pair's label is the second person.
 
 `match` must have its participants prefetched and have been through
 `views.cache_side_players`: the row then costs no query. Never read
@@ -17,7 +19,7 @@ a win nobody has confirmed yet is not green.
 
 Context: `match`. Optional: `pov` (a Player), `date_format` (default "D d"),
 `partner` (a Player, with `pov`: "with Bob" under the opponents in doubles),
-`details` (without `pov`, for a history: names whole, "Ada beat Bob", and a
+`details` (without `pov`, for a history: "Ada beat Bob", and a
 second line with what is unusual: the state, the cup, a type that is not
 casual). `details` reads `match.championship`: select_related it.
 {% endcomment %}
@@ -26,13 +28,13 @@ casual). `details` reads `match.championship`: select_related it.
   <span class="n w-14 flex-none text-[12px] font-semibold text-muted-foreground">{% if date_format %}{{ match.date_played|date:date_format }}{% else %}{{ match.date_played|date:"D d" }}{% endif %}</span>
   {% if side %}
   <span class="{% if side == 1 %}{{ match.cached_player2|hue }}{% else %}{{ match.cached_player1|hue }}{% endif %} hue-bar w-1"></span>
-  <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">vs {% if side == 1 %}{{ match.cached_side2_label }}{% else %}{{ match.cached_side1_label }}{% endif %}{% if partner %}<span class="block truncate text-[12px] text-muted-foreground">with {{ partner.name }}</span>{% endif %}</span>
+  <span class="min-w-0 flex-1 break-words text-[13.5px] font-semibold">vs {% if side == 1 %}{{ match.cached_side2_label }}{% else %}{{ match.cached_side1_label }}{% endif %}{% if partner %}<span class="block text-[12px] text-muted-foreground">with {{ partner.name }}</span>{% endif %}</span>
   <span class="n text-[15px]">{% if side == 1 %}{{ match.team1_score }}–{{ match.team2_score }}{% else %}{{ match.team2_score }}–{{ match.team1_score }}{% endif %}</span>
   <span class="flex-none text-[10px] font-extrabold uppercase tracking-[0.12em] {% if not match.winner_side %}text-muted-foreground">Unfinished{% elif match.winner_side != side %}text-paddle">Lost{% elif match.is_confirmed %}text-confirmed">Won{% else %}">Won{% endif %}</span>
   {% elif details %}
   <span class="min-w-0 flex-1 break-words text-[13.5px] font-semibold">
     <span class="{% if match.winner_side == 1 %}font-extrabold{% else %}text-muted-foreground{% endif %}">{% if match.cached_player1 %}{{ match.cached_side1_label }}{% else %}a deleted player{% endif %}</span>
-    <span class="text-muted-foreground">{% if match.winner_side == 1 %}beat{% elif match.winner_side == 2 %}lost to{% else %}v{% endif %}</span>
+    <span class="text-muted-foreground">{% if match.winner_side == 1 %}beat{% elif match.winner_side == 2 %}lost to{% else %}vs{% endif %}</span>
     <span class="{% if match.winner_side == 2 %}font-extrabold{% else %}text-muted-foreground{% endif %}">{% if match.cached_player2 %}{{ match.cached_side2_label }}{% else %}a deleted player{% endif %}</span>
     {% if match.is_live %}<span class="label-live block">Live now</span>
     {% elif not match.winner_side or not match.is_confirmed or match.championship or match.match_type != "casual" %}
@@ -45,9 +47,9 @@ casual). `details` reads `match.championship`: select_related it.
   </span>
   {% if not match.is_live %}<span class="n text-[15px]">{{ match.team1_score }}–{{ match.team2_score }}</span>{% endif %}
   {% else %}
-  <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
+  <span class="min-w-0 flex-1 break-words text-[13.5px] font-semibold">
     <span class="{% if match.winner_side != 1 %}text-muted-foreground{% endif %}">{{ match.cached_side1_label }}</span>
-    <span class="text-muted-foreground">v</span>
+    <span class="text-muted-foreground">vs</span>
     <span class="{% if match.winner_side != 2 %}text-muted-foreground{% endif %}">{{ match.cached_side2_label }}</span>
   </span>
   <span class="n text-[15px]">{{ match.team1_score }}–{{ match.team2_score }}</span>

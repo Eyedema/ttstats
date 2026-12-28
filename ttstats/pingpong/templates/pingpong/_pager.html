@@ -3,13 +3,14 @@
 Previous / Next under a paginated list. One page renders nothing.
 
 Context: `page_obj`. Optional: `label` (names the nav, default "Pages"),
-`previous` and `next` (the words, e.g. "Newer" and "Older" for a history) and
-`query` (the page's own filters, already encoded: "status=past&show=mine").
+`previous` and `next` (the words, e.g. "Newer" and "Older" for a history),
+`query` (the page's own filters, already encoded: "status=past&show=mine") and
+`anchor` (the id of the list, when it is not at the top of the page).
 {% endcomment %}
 {% if page_obj.has_other_pages %}
 <nav class="mt-3 flex items-center justify-between gap-3" aria-label="{{ label|default:'Pages' }}">
-  {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}" class="btn-ghost">{% icon "arrow-left" size="sm" %} {{ previous|default:"Previous" }}</a>{% endif %}
+  {% if page_obj.has_previous %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.previous_page_number }}{% if anchor %}#{{ anchor }}{% endif %}" class="btn-ghost">{% icon "arrow-left" size="sm" %} {{ previous|default:"Previous" }}</a>{% endif %}
   <span class="text-[12px] font-semibold text-muted-foreground">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-  {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}" class="btn-ghost">{{ next|default:"Next" }} {% icon "arrow-right" size="sm" %}</a>{% endif %}
+  {% if page_obj.has_next %}<a href="?{% if query %}{{ query }}&amp;{% endif %}page={{ page_obj.next_page_number }}{% if anchor %}#{{ anchor }}{% endif %}" class="btn-ghost">{{ next|default:"Next" }} {% icon "arrow-right" size="sm" %}</a>{% endif %}
 </nav>
 {% endif %}

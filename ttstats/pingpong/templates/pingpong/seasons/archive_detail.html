@@ -18,7 +18,7 @@ is two plain links, no JS.
 {% block content %}
 <div class="mx-auto max-w-3xl" data-testid="season-archive-detail">
 
-  <a href="{% url 'pingpong:season_archive' %}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+  <a href="{% url 'pingpong:season_archive' %}" class="mb-3 inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
     {% icon "arrow-left" size="sm" %}
     Past seasons
   </a>
@@ -31,7 +31,7 @@ is two plain links, no JS.
   <nav class="mb-3 flex gap-2" aria-label="Format">
     {% for value, label in formats %}
     <a href="?format={{ value }}"
-       class="inline-flex min-h-[44px] items-center border-b-2 px-3 text-sm font-extrabold {% if value == current_format %}border-primary text-foreground{% else %}border-transparent text-muted-foreground{% endif %}"
+       class="mb-3 inline-flex min-h-[44px] items-center border-b-2 px-3 text-sm font-extrabold {% if value == current_format %}border-primary text-foreground{% else %}border-transparent text-muted-foreground{% endif %}"
        {% if value == current_format %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>

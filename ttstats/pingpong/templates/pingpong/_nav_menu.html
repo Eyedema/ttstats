@@ -85,14 +85,14 @@ you are almost always after.
   <span class="mx-4 my-4 block h-0.5 bg-court-edge"></span>
   {% endif %}
 
-  <p class="px-4 pb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-paddle">Daily</p>
+  <p class="px-4 pb-2 text-[10px] font-extrabold uppercase tracking-[0.14em] text-muted-foreground">Daily</p>
 
   {% url 'pingpong:dashboard' as u %}
   {% include 'pingpong/_nav_row.html' with url=u icon_name='layout-grid' label='Today' match_tab='today' %}
   {% url 'pingpong:leaderboard' as u %}
   {% include 'pingpong/_nav_row.html' with url=u icon_name='chart-column' label='Table' match_tab='table' %}
   {% url 'pingpong:championship_list' as u %}
-  {% include 'pingpong/_nav_row.html' with url=u icon_name='trophy' label='Cups' match_tab='cups' badge=live_championships_count badge_tone='ball' %}
+  {% include 'pingpong/_nav_row.html' with url=u icon_name='trophy' label='Cups' match_tab='cups' badge=live_championships_count badge_tone='quiet' %}
 
   <span class="mx-4 my-4 block h-0.5 bg-court-edge"></span>
 

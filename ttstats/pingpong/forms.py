@@ -3,6 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
 
 from . import live_scoring
+from .championships import STATUS_WORDS
 from .models import Club, ClubRole, Game, Location, Match, Player, ScheduledMatch, Championship
 
 # The set of legal match lengths. match_form.html used to hard-code these as
@@ -498,7 +499,7 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
         ]
         widgets = {
             'name': forms.TextInput(attrs={
-                'placeholder': 'e.g., Summer Championship 2026'
+                'placeholder': 'e.g., Summer Cup 2026'
             }),
             'description': forms.Textarea(attrs={
                 'rows': 4,
@@ -570,14 +571,14 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
         # Validate registration deadline for public championships
         if is_public and not registration_deadline:
             raise forms.ValidationError(
-                {"registration_deadline": "Registration deadline is required for public championships"}
+                {"registration_deadline": "Registration deadline is required for an open cup"}
             )
 
         # Validate dates
         if registration_deadline and start_date:
             if registration_deadline >= start_date:
                 raise forms.ValidationError(
-                    {"registration_deadline": "Registration deadline must be before championship start date"}
+                    {"registration_deadline": "Registration deadline must be before the start date"}
                 )
 
         # Validate start date is in the future
@@ -585,18 +586,18 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             from django.utils import timezone
             if start_date < timezone.now().date():
                 raise forms.ValidationError(
-                    {"start_date": "Championship start date must be in the future"}
+                    {"start_date": "The start date must be in the future"}
                 )
 
         # Validate private championship has participants
         if not is_public:
             if not private_participants or private_participants.count() < 2:
                 raise forms.ValidationError(
-                    {"private_participants": "Private championships must have at least 2 participants"}
+                    {"private_participants": "A private cup must have at least 2 players"}
                 )
             if private_participants.count() > max_participants:
                 raise forms.ValidationError(
-                    {"max_participants": f"Number of participants ({private_participants.count()}) exceeds maximum ({max_participants})"}
+                    {"max_participants": f"Number of players ({private_participants.count()}) exceeds maximum ({max_participants})"}
                 )
 
         return cleaned_data
@@ -619,6 +620,11 @@ class ChampionshipEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm)
             'status': forms.Select()
         }
         help_texts = {'name': '', 'description': '', 'location': ''}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The words the cup's page uses, not the admin's.
+        self.fields["status"].choices = list(STATUS_WORDS.items())
 
 
 class PlayerForm(StyledFormMixin, forms.ModelForm):

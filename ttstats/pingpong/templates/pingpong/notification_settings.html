@@ -5,7 +5,7 @@
 {% block nav_title %}Notifications{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-3xl space-y-6 pt-2.5 lg:pt-0">
+<div class="mx-auto max-w-3xl space-y-6">
     {% comment %}
     Every state starts hidden and push.js reveals exactly one, so without the
     script there are no controls rather than buttons that silently do nothing.
@@ -26,7 +26,7 @@
 
         <div data-push-state="off" class="hidden">
             {# paddle-600, here and on Save: white on the base red is only 3.8:1. #}
-            <button type="button" data-push-enable class="btn-paddle bg-paddle-600">
+            <button type="button" data-push-enable class="btn-paddle">
                 {% icon "bell" size="md" %}
                 Turn on notifications
             </button>
@@ -79,7 +79,7 @@
         </label>
         {% endfor %}
         <p class="mt-2 text-[12.5px] font-semibold text-muted-foreground">For all your devices. What you turn off still comes by email.</p>
-        <button type="submit" class="btn-paddle mt-4 w-full bg-paddle-600">Save preferences</button>
+        <button type="submit" class="btn-paddle mt-4 w-full">Save preferences</button>
       </form>
     </section>
 
@@ -89,7 +89,7 @@
       <ul class="divide-y divide-court-line">
         {% for sub in subscriptions %}
         <li class="py-2">
-            <p class="truncate text-[15px] font-extrabold">{{ sub.user_agent|default:"Unknown device" }}</p>
+            <p class="truncate text-[15px] font-extrabold">{{ sub.device_name }}</p>
             <p class="text-[12px] font-semibold text-muted-foreground">
                 Added {{ sub.created_at|date:"j M Y" }}{% if sub.last_success_at %} · last reached {{ sub.last_success_at|date:"j M Y, H:i" }}{% endif %}{% if sub.failure_count %} · {{ sub.failure_count }} failed{% endif %}
             </p>

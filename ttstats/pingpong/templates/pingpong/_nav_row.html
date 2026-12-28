@@ -9,7 +9,7 @@ Context:
   match_tab   -- highlight when the page's nav_tab equals this
   match_urls  -- space-separated url_names that also highlight this row
   badge       -- optional count, flush right
-  badge_tone  -- 'ball' for live, anything else for the paddle red default
+  badge_tone  -- 'quiet' for a plain count; red, the default, waits for you
   no_prefetch -- truthy for a row prefetch.js must never fetch early (Admin)
 
 Active is a fill PLUS a 4px red left edge PLUS an 800 weight: three signals, so
@@ -26,6 +26,6 @@ line up whichever state a row is in.
   {% icon icon_name css=is_active|yesno:"text-bone,text-muted-foreground" size="sm" %}
   <span>{{ label }}</span>
   {% if badge %}
-    <span class="n ml-auto text-[11px] {% if badge_tone == 'ball' %}text-ball{% else %}text-paddle{% endif %}">{{ badge }}</span>
+    <span class="n ml-auto text-[11px] {% if badge_tone == 'quiet' %}text-muted-foreground{% else %}text-paddle{% endif %}">{{ badge }}</span>
   {% endif %}
 </a>

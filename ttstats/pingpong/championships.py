@@ -50,18 +50,23 @@ def dress_entries(championship):
     return entries
 
 
+# The word for each status, on the pages and in the edit form.
+STATUS_WORDS = {
+    Status.REGISTRATION: "Registration",
+    Status.SCHEDULED: "Not started yet",
+    Status.IN_PROGRESS: "Running",
+    Status.COMPLETED: "Finished",
+    Status.CANCELLED: "Cancelled",
+}
+
+
 def status_label(championship):
     if championship.status == Status.REGISTRATION:
         if championship.is_registration_open:
             return "Registration full" if championship.is_full else "Registration open"
         # Private ones never open: their players were picked by the creator.
         return "Registration closed" if championship.is_public else "Not started yet"
-    return {
-        Status.SCHEDULED: "Not started yet",
-        Status.IN_PROGRESS: "Running",
-        Status.COMPLETED: "Finished",
-        Status.CANCELLED: "Cancelled",
-    }[championship.status]
+    return STATUS_WORDS[championship.status]
 
 
 def _entry_of(player, entries):

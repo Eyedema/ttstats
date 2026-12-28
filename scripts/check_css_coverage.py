@@ -55,7 +55,6 @@ IGNORE_PREFIXES = (
 )
 IGNORE_EXACT = {
     # Defined by the app's own CSS, or used only as a JS/CSS hook.
-    "mobile-stack-table",
     "singles-only",
     "doubles-only",
     "doubles-required",

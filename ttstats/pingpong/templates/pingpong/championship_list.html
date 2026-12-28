@@ -3,6 +3,7 @@
 
 {% block title %}Cups - TTStats{% endblock %}
 {% block nav_title %}Cups{% endblock %}
+{% block nav_heading %}{% endblock %}{# the page has its own h1 #}
 
 {% comment %}
 Cups: the one you are playing in, then the ones you can still enter, then the
@@ -15,7 +16,7 @@ Table, and submit as a plain GET when there is no script.
 
 {% block content %}
 <div class="mx-auto max-w-3xl">
-  <header class="mb-6 flex items-center justify-between gap-3">
+  <header class="mb-6 flex flex-wrap items-center justify-between gap-3">
     <h1 class="text-display">Cups</h1>
     {% if user.is_staff or user.player %}
     <a href="{% url 'pingpong:championship_create' %}" class="btn-paddle flex-none">Create a cup</a>

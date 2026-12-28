@@ -11,7 +11,7 @@ one the Table opens on. Editing lives on the profile.
 {% endcomment %}
 
 {% block content %}
-<div class="mx-auto max-w-3xl pt-2.5 lg:pt-0">
+<div class="mx-auto max-w-3xl">
   {% if user.is_staff %}{% url 'pingpong:player_add' as add_url %}{% endif %}
   {% if players %}
   {% include 'pingpong/_section.html' with title="Players" link_url=add_url link_label="Add player" only %}

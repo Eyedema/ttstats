@@ -109,10 +109,15 @@ module.exports = {
           DEFAULT: withOpacity('--confirmed'),
           foreground: withOpacity('--confirmed-foreground'),
         },
-        warning: {
-          DEFAULT: withOpacity('--ball'),
-          foreground: withOpacity('--ball-foreground'),
-        },
+      },
+
+      // As text these two need more contrast than as a line or a fill, so
+      // `text-paddle` is not the same red as `bg-paddle` (see app.css).
+      textColor: {
+        paddle: { DEFAULT: withOpacity('--paddle-ink') },
+        primary: { DEFAULT: withOpacity('--paddle-ink') },
+        destructive: { DEFAULT: withOpacity('--paddle-ink') },
+        ball: { DEFAULT: withOpacity('--ball-ink') },
       },
 
       // Radius 0 everywhere, `full` included -- an app of hard 2px rules with
@@ -164,6 +169,9 @@ module.exports = {
         // value winning where the device reports one.
         'safe-top': 'env(safe-area-inset-top, 0px)',
         'safe-bottom': 'env(safe-area-inset-bottom, 0px)',
+        // Height of the fixed phone header (44px button, 12px either side, 2px
+        // rule) + its safe area: content and anything pinned under it.
+        header: 'calc(70px + env(safe-area-inset-top, 0px))',
         // Height of the bottom tab bar + its safe area. Content padding and
         // the bar's own height must not be able to disagree.
         tabbar: 'calc(56px + env(safe-area-inset-bottom, 0px))',
@@ -173,7 +181,7 @@ module.exports = {
         // Dark themes cannot use shadow for elevation -- there is nothing for
         // a shadow to fall on. A raised surface is a hard bottom rule instead.
         raised: '0 2px 0 rgb(var(--court-line))',
-        overlay: '0 -2px 0 rgb(var(--paddle)), var(--overlay-shadow)',
+        overlay: '0 -2px 0 rgb(var(--paddle))',
       },
     },
   },

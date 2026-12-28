@@ -10,7 +10,7 @@ testid.
           {% if name %}name="{{ name }}" value="1"{% endif %}
           {% if formaction %}formaction="{{ formaction }}" formnovalidate{% endif %}
           {% if testid %}data-testid="{{ testid }}"{% endif %}
-          class="w-full {% if primary %}btn-paddle bg-paddle-600{% else %}btn-ghost{% endif %}">
+          class="w-full {% if primary %}btn-paddle{% else %}btn-ghost{% endif %}">
     {% icon icon size="sm" css="flex-none" %}
     {{ label }}
   </button>

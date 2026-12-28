@@ -382,7 +382,7 @@ class TestMatches:
         assert "vs Ada" in text_of(get(bob, ada, bob))
         cy.user.is_staff = True
         cy.user.save()
-        assert "Ada v Bob" in text_of(get(cy, ada, bob))
+        assert "Ada vs Bob" in text_of(get(cy, ada, bob))
 
 
 class TestChangingPlayers:

@@ -5,14 +5,14 @@
 {% block nav_title %}Club settings{% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-3xl space-y-6 pt-2.5 lg:pt-0">
+<div class="mx-auto max-w-3xl space-y-6">
   <section>
     {% include 'pingpong/_section.html' with title="Details" only %}
     <form method="post" class="space-y-4">
       {% csrf_token %}
       {% include "pingpong/_field.html" with field=form.name %}
       {% include "pingpong/_field.html" with field=form.description %}
-      <button type="submit" class="btn-paddle w-full bg-paddle-600">{% icon "check" size="sm" %} Save</button>
+      <button type="submit" class="btn-paddle w-full">{% icon "check" size="sm" %} Save</button>
     </form>
   </section>
 
@@ -37,7 +37,7 @@
       {% include "pingpong/_field.html" with field=invite_form.valid_for_days %}
       {% include "pingpong/_field.html" with field=invite_form.max_uses %}
       {% include "pingpong/_field.html" with field=invite_form.note %}
-      <button type="submit" class="btn-paddle w-full bg-paddle-600">{% icon "user-plus" size="sm" %} Create invite link</button>
+      <button type="submit" class="btn-paddle w-full">{% icon "user-plus" size="sm" %} Create invite link</button>
     </form>
 
     {% if invites %}

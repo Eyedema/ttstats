@@ -2074,6 +2074,28 @@ class PushSubscription(models.Model):
         indexes = [models.Index(fields=['user'])]
 
     @property
+    def device_name(self):
+        """The user agent as a person would say it: "iPhone, Safari".
+
+        First match wins, because user agents name each other: Edge and Opera
+        say Chrome, Chrome says Safari, Android says Linux.
+        """
+        def first(names):
+            return next((name for sign, name in names if sign in self.user_agent), None)
+
+        device = first([
+            ('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'),
+            ('Macintosh', 'Mac'), ('Windows', 'Windows'), ('CrOS', 'Chromebook'),
+            ('Linux', 'Linux'),
+        ])
+        browser = first([
+            ('Edg', 'Edge'), ('OPR/', 'Opera'), ('SamsungBrowser', 'Samsung Internet'),
+            ('Firefox', 'Firefox'), ('FxiOS', 'Firefox'), ('CriOS', 'Chrome'),
+            ('Chrome', 'Chrome'), ('Safari', 'Safari'),
+        ])
+        return ', '.join(filter(None, [device, browser])) or 'Unknown device'
+
+    @property
     def subscription_info(self):
         """The dict shape pywebpush expects, rebuilt from the stored columns."""
         return {

@@ -25,7 +25,7 @@ also replaces the button's text, which is why the icon is not inside it.
 
     /* Room for the passkey part, so the form doesn't jump when it arrives. */
     .has-passkeys #passkey-verification-placeholder {
-        min-height: 93px;
+        min-height: 105px;
     }
 
     [data-passkey-ready] ~ form button[type="submit"] {
@@ -50,7 +50,7 @@ also replaces the button's text, which is why the icon is not inside it.
     <div data-passkey-ready>
         <div class="relative">
             <button id="passkey-verification-button" type="button"
-                    class="btn-paddle min-h-[48px] w-full bg-paddle-600 pl-11 disabled:opacity-50">Log in with a passkey</button>
+                    class="btn-paddle min-h-[48px] w-full pl-11 disabled:opacity-50">Log in with a passkey</button>
             <span class="pointer-events-none absolute inset-y-0 left-4 flex items-center text-paddle-foreground">{% icon "key" size="sm" %}</span>
         </div>
         <p id="passkey-verification-status-message" class="mt-2 hidden text-[13px] font-semibold" role="status"></p>
@@ -73,7 +73,7 @@ also replaces the button's text, which is why the icon is not inside it.
     {% include 'pingpong/_field.html' with field=form.username %}
     {% include 'pingpong/_field.html' with field=form.password %}
     <input type="hidden" name="next" value="{{ next }}">
-    <button type="submit" class="btn-paddle min-h-[48px] w-full bg-paddle-600">Log in</button>
+    <button type="submit" class="btn-paddle min-h-[48px] w-full">Log in</button>
 </form>
 
 <p class="mt-4 text-[13px] font-semibold text-muted-foreground">

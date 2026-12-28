@@ -2,6 +2,7 @@
 {% load icon_tags static %}
 
 {% block title %}{{ sides.0.label }} vs {{ sides.1.label }} - TTStats{% endblock %}
+{% block nav_heading %}{% endblock %}{# the page has its own h1 #}
 
 {% comment %}
 The between-games recorder: two friends playing, one phone, two taps per game
@@ -59,7 +60,7 @@ Read .claude/rules/between-games.md before changing it.
       {% if forloop.last %}<span class="n flex-none text-[34px] leading-none" aria-hidden="true">–</span>{% endif %}
       <p class="flex min-w-0 flex-1 items-center gap-2.5 {% if forloop.last %}flex-row-reverse text-right{% endif %}">
         <span class="{{ side.hue }} hue-bar w-1"></span>
-        <span class="line-clamp-2 min-w-0 flex-1 text-[16px] font-extrabold leading-tight">{{ side.label }}</span>
+        <span class="line-clamp-2 min-w-0 flex-1 break-words text-[16px] font-extrabold leading-tight">{{ side.label }}</span>
         <span data-mg-tally="{{ side.number }}" class="n flex-none text-[34px] leading-none"></span>
       </p>
       {% endfor %}
@@ -117,7 +118,7 @@ Read .claude/rules/between-games.md before changing it.
         {% for side in sides %}
         <button type="button" data-mg-winner="{{ side.number }}" aria-pressed="false"
                 class="hue-fill {{ side.hue }} flex min-h-[72px] min-w-0 flex-1 items-center justify-between gap-2 px-4 text-left text-[18px] font-extrabold leading-tight tracking-[-0.02em]">
-          <span class="line-clamp-2 min-w-0">{{ side.label }}</span>
+          <span class="line-clamp-2 min-w-0 break-words">{{ side.label }}</span>
           <span data-mg-check hidden class="flex flex-none">{% icon "check" size="md" %}</span>
         </button>
         {% endfor %}
