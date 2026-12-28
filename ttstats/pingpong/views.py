@@ -53,7 +53,7 @@ from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerReg
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
 from .managers import scope_to_active_club
-from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, awaiting_confirmation, format_side_label, NotificationKind, NotificationPreference, PushSubscription
+from .models import Game, LiveScorer, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, awaiting_confirmation, format_side_label, NotificationKind, NotificationPreference, PushSubscription
 from .emails import send_scheduled_match_email, send_passkey_deleted_email
 from .services import confirm_as_participant, confirm_finisher, create_live_match, create_rematch, set_match_sides, set_scheduled_match_sides
 
@@ -1292,7 +1292,7 @@ class LastMatchDefaultsMixin:
 
 
 class MatchFormLayoutMixin:
-    """What match_form.html folds away, and when it must not (KAN-178)."""
+    """What `_match_details.html` folds away, and when it must not (KAN-178)."""
 
     FOLDED_FIELDS = ("date_played", "match_type", "location", "notes")
 
@@ -1311,7 +1311,7 @@ class MatchFormLayoutMixin:
         context["details_open"] = played is None or any(
             name in form.errors for name in self.FOLDED_FIELDS
         )
-        # match_form.html's script compares the date field with this, so the
+        # `_match_details.html`'s script compares the date field with this, so the
         # server's "today" is the only one.
         context["today"] = timezone.localdate()
         # Without JavaScript nothing else reveals players 3 and 4: show them
@@ -2299,7 +2299,6 @@ class ScheduledMatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, Creat
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["locations"] = scope_to_active_club(Location.objects.all())
         context["is_staff"] = self.request.user.is_staff
         try:
             context["user_player"] = self.request.user.player
@@ -2319,10 +2318,6 @@ class ScheduledMatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, Creat
                 # Pre-select and lock user as player1
                 form.fields["player1"].initial = user_player
                 form.fields["player1"].disabled = True
-                append_widget_class(
-                    form.fields["player1"], "bg-muted cursor-not-allowed"
-                )
-                form.fields["player1"].help_text = "You are automatically set as Player 1"
 
                 # Limit player2 choices to exclude the user
                 form.fields["player2"].queryset = Player.objects.exclude(
@@ -2567,7 +2562,9 @@ class ScheduledMatchDetailView(LoginRequiredMixin, DetailView):
 
     def get_queryset(self):
         """Filter by user permissions"""
-        return ScheduledMatch.objects.all()
+        return ScheduledMatch.objects.select_related(
+            "location", "championship", "created_by"
+        ).prefetch_related(participants_prefetch(scheduled=True))
 
     def get_object(self, queryset=None):
         """Check permissions and return object"""
@@ -2594,21 +2591,37 @@ class ScheduledMatchDetailView(LoginRequiredMixin, DetailView):
         context['can_convert'] = can_convert
 
         # Win probability
+        cache_side_players(scheduled_match)
+        side1 = scheduled_match.cached_team1_players
+        side2 = scheduled_match.cached_team2_players
         t1_pct, t2_pct = ratings.win_probability(
-            scheduled_match.side1_players, scheduled_match.side2_players,
+            side1, side2,
             scope=ratings.scope_for(
                 scheduled_match.club_id, scheduled_match.scheduled_date,
-                max(len(scheduled_match.side1_players), len(scheduled_match.side2_players)) > 1,
+                max(len(side1), len(side2)) > 1,
             ),
             day=scheduled_match.scheduled_date,
         )
         context['team1_win_pct'] = t1_pct
         context['team2_win_pct'] = t2_pct
 
+        # The viewer's side first, as on the calendar.
+        viewer = getattr(user, "player", None)
+        # A side whose players were deleted still gets its row.
+        sides = [
+            {"players": side1 or [None], "pct": t1_pct},
+            {"players": side2 or [None], "pct": t2_pct},
+        ]
+        if viewer in side2:
+            sides.reverse()
+        context['viewer'] = viewer
+        context['first_side'], context['other_side'] = sides
+        context['viewer_plays'] = viewer in side1 + side2
+
         return context
 
 
-class ScheduledMatchConvertView(LoginRequiredMixin, CreateView):
+class ScheduledMatchConvertView(MatchFormLayoutMixin, LoginRequiredMixin, CreateView):
     """View to convert scheduled match to played match"""
 
     model = Match
@@ -2656,6 +2669,7 @@ class ScheduledMatchConvertView(LoginRequiredMixin, CreateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['scheduled_match'] = self.scheduled_match
+        context['is_staff'] = self.request.user.is_staff
         return context
 
     def get_success_url(self):

@@ -64,6 +64,8 @@ page has its own `size`, `level`, `note` or `text`.
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
 | `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
+| `_win_chance.html` | `first`, `other`, `first_pct`, `other_pct`, [`mine`, `partner`] | Each side's chance to win a match still to play, in their hues; the viewer's side first (calendar, fixture page). |
+| `_match_details.html` | `form` plus `MatchFormLayoutMixin`'s context | The folded date, type, place and notes of a match form, with its script (new match, edit, record a result). |
 | `_versus.html` | `player1`, `player2`, `rows` (label, one, two, [notes]) | Two players' figures as a table, player 1 left. Swapping the players mirrors it. |
 
 - **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
@@ -197,7 +199,7 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   (`main_action`: `?mode=games`, `?live=1`, else "Create match") comes first,
   is the red one and is what Enter presses; live ones are `singles_only`, and
   disabled while hidden. `match-form-actions*.spec.js`.
-- **`match_form.html` folds date, type, location and notes into `<details>`**
+- **`_match_details.html` folds date, type, location and notes into `<details>`**
   behind one summary line (KAN-178, `MatchFormLayoutMixin`). A browser cannot
   focus a field in closed `<details>`, so it blocks the save in silence. Three
   things prevent that; copy all three when folding a required field:
@@ -210,6 +212,11 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   `disabled`, which is what makes Django ignore a posted one. Editing never
   changes who played: `MatchUpdateView` drops the player fields and `is_double`.
   `test_match_form.py`, `match-form*.spec.js`.
+- **Scheduling and score entry follow the same order** (KAN-184): essentials,
+  red button, the rest folded. A rule about one field is raised with
+  `add_error` on it, so it shows beside it. `game_form.html` starts with empty
+  scores (typing beside a prefilled 0 makes 110) and prints the hidden game
+  number's error itself. `test_scheduling_pages.py`, `scheduling*.spec.js`.
 - **Live validation is `MatchValidateView`**, which binds the real form and
   renders `_form_errors.html`. Never re-implement rules in JS.
 - Filter "still unfilled" errors on the `required` **error code**, not message text.

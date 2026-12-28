@@ -15,9 +15,8 @@ what it holds.
 
 The folded part is <details>, so it needs no script. A browser cannot focus a
 field inside closed <details>: its own validation would refuse the save and
-show nothing. So the form is `novalidate` as rendered (the server answers with
-the section open), and the script turns validation back on together with the
-code that opens the section first.
+show nothing. So the form is `novalidate` as rendered, and
+_match_details.html, which is that section, turns validation back on.
 {% endcomment %}
 
 {% block extra_css %}
@@ -220,18 +219,7 @@ code that opens the section first.
     {# Live validation feedback, from MatchForm.clean() itself. #}
     {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
 
-    <details class="surface" data-match-details data-today="{{ today|date:'Y-m-d' }}"{% if details_open %} open{% endif %}>
-      <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold">
-        <span class="min-w-0"><span class="sr-only">Details: </span><span data-details-summary>{{ details_summary }}</span></span>
-        {% icon "chevron-down" size="sm" css="flex-none text-muted-foreground" %}
-      </summary>
-      <div class="space-y-4 border-t border-court-line p-3">
-        {% include 'pingpong/_field.html' with field=form.date_played %}
-        {% include 'pingpong/_field.html' with field=form.match_type %}
-        {% include 'pingpong/_field.html' with field=form.location badge="Optional" %}
-        {% include 'pingpong/_field.html' with field=form.notes badge="Optional" %}
-      </div>
-    </details>
+    {% include 'pingpong/_match_details.html' %}
     {% endif %}
 
     {% if object %}
@@ -294,43 +282,8 @@ code that opens the section first.
     // Presentation only. Every rule about who may play whom lives in
     // MatchForm.clean(); the server reports on it through the hx-post above.
     document.addEventListener('DOMContentLoaded', function () {
-        const details = document.querySelector('[data-match-details]');
-        const form = details.closest('form');
+        const form = document.querySelector('[data-match-details]').closest('form');
         const field = (name) => form.elements[name];
-
-        // --- The folded section --------------------------------------------
-        // Open it before the browser validates, or it refuses the save over a
-        // field it cannot show. A click, not `invalid`: Enter clicks the first
-        // button too, and htmx fires `invalid` on every change.
-        form.addEventListener('click', function (event) {
-            const button = event.target.closest('button[type="submit"]');
-            if (button && !button.formNoValidate && details.querySelector(':invalid')) {
-                details.open = true;
-            }
-        });
-        form.noValidate = false;
-
-        // The line the server rendered (MatchFormLayoutMixin), kept up to date.
-        function updateSummary() {
-            const chosen = (select) => select.value ? select.selectedOptions[0].text : '';
-            const value = field('date_played').value; // YYYY-MM-DDTHH:MM, or ''
-            let when = 'no date yet';
-            if (value) {
-                const day = new Date(value);
-                const part = (options) => day.toLocaleDateString('en-US', options);
-                const year = value.slice(0, 4) === details.dataset.today.slice(0, 4)
-                    ? '' : ' ' + day.getFullYear();
-                when = (value.slice(0, 10) === details.dataset.today ? 'today'
-                    : part({ weekday: 'short' }) + ' ' + day.getDate() + ' '
-                        + part({ month: 'short' }) + year) + ' ' + value.slice(11, 16);
-            }
-            details.querySelector('[data-details-summary]').textContent = [
-                chosen(field('match_type')), when, chosen(field('location')),
-                field('notes').value ? 'with notes' : '',
-            ].filter(Boolean).join(' · ');
-        }
-        form.addEventListener('input', updateSummary);
-        form.addEventListener('change', updateSummary);
 
         // --- Singles or doubles --------------------------------------------
         const isDoubleSelect = field('is_double');
@@ -382,14 +335,11 @@ code that opens the section first.
             });
         }
 
-        function sync() {
-            updateSummary();
-            if (isDoubleSelect) toggleDoublesMode();
-        }
-        if (isDoubleSelect) isDoubleSelect.addEventListener('change', toggleDoublesMode);
-        sync();
+        if (!isDoubleSelect) return;
+        isDoubleSelect.addEventListener('change', toggleDoublesMode);
+        toggleDoublesMode();
         // Coming back to this page, the browser restores what was typed.
-        window.addEventListener('pageshow', sync);
+        window.addEventListener('pageshow', toggleDoublesMode);
     });
 </script>
 {% endif %}

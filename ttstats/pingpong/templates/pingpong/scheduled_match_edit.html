@@ -1,104 +1,44 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
 {% load icon_tags %}
 
-{% block title %}Edit Scheduled Match - Table Tennis Tracker{% endblock %}
+{% block title %}Edit fixture - TTStats{% endblock %}
 {% block nav_title %}Edit fixture{% endblock %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        {% if scheduled_match.championship %}
-        <a href="{% url 'pingpong:championship_detail' scheduled_match.championship.pk %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to {{ scheduled_match.championship.name }}
-        </a>
-        {% else %}
-        <a href="{% url 'pingpong:scheduled_match_detail' scheduled_match.pk %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Scheduled Match
-        </a>
-        {% endif %}
+{% if scheduled_match.championship %}
+{% url 'pingpong:championship_detail' scheduled_match.championship.pk as back_url %}
+{% else %}
+{% url 'pingpong:scheduled_match_detail' scheduled_match.pk as back_url %}
+{% endif %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <a href="{{ back_url }}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" css="flex-none" %}
+    {% if scheduled_match.championship %}{{ scheduled_match.championship.name }}{% else %}Fixture{% endif %}
+  </a>
+
+  <div>
+    <p class="break-words text-heading">{{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }}</p>
+    {% if scheduled_match.round_number %}<p class="mt-1 text-sm text-muted-foreground">Round {{ scheduled_match.round_number }}</p>{% endif %}
+  </div>
+
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
+    <div class="grid grid-cols-2 gap-4">
+      {% include 'pingpong/_field.html' with field=form.scheduled_date wrapper_class="min-w-0" %}
+      {% include 'pingpong/_field.html' with field=form.scheduled_time wrapper_class="min-w-0" %}
     </div>
-
-    <!-- Form Card -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-4 md:p-6">
-            <div class="flex items-center gap-4 mb-6 pb-6 border-b">
-                <div class="w-12 h-12 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
-                    {% icon "calendar" css="w-5 h-5" %}
-                </div>
-                <div>
-                    <h2 class="text-xl md:text-2xl font-bold">Edit Scheduled Match</h2>
-                    <p class="text-xs md:text-sm text-muted-foreground">
-                        {{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }}
-                        {% if scheduled_match.round_number %}
-                        &middot; Round {{ scheduled_match.round_number }}
-                        {% endif %}
-                    </p>
-                </div>
-            </div>
-
-            <form method="post" class="space-y-6">
-                {% csrf_token %}
-
-                <div class="space-y-2">
-                    <label class="text-sm font-medium leading-none" for="id_scheduled_date">
-                        Date <span class="text-destructive">*</span>
-                    </label>
-                    {{ form.scheduled_date }}
-                    {% if form.scheduled_date.errors %}
-                    {% for error in form.scheduled_date.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% endif %}
-                </div>
-
-                <div class="space-y-2">
-                    <label class="text-sm font-medium leading-none" for="id_scheduled_time">
-                        Time <span class="text-destructive">*</span>
-                    </label>
-                    {{ form.scheduled_time }}
-                    {% if form.scheduled_time.errors %}
-                    {% for error in form.scheduled_time.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% endif %}
-                </div>
-
-                <div class="space-y-2">
-                    <label class="text-sm font-medium leading-none" for="id_location">
-                        Location
-                    </label>
-                    {{ form.location }}
-                    {% if form.location.errors %}
-                    {% for error in form.location.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% endif %}
-                </div>
-
-                <div class="flex justify-end gap-3 pt-4 border-t">
-                    {% if scheduled_match.championship %}
-                    <a href="{% url 'pingpong:championship_detail' scheduled_match.championship.pk %}"
-                       class="inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-2.5 text-sm font-medium hover:bg-secondary transition-colors min-h-[44px]">
-                        Cancel
-                    </a>
-                    {% else %}
-                    <a href="{% url 'pingpong:scheduled_match_detail' scheduled_match.pk %}"
-                       class="inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-2.5 text-sm font-medium hover:bg-secondary transition-colors min-h-[44px]">
-                        Cancel
-                    </a>
-                    {% endif %}
-                    <button type="submit"
-                            class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[44px]">
-                        {% icon "check" css="w-4 h-4" %}
-                        Save Changes
-                    </button>
-                </div>
-            </form>
-        </div>
+    {% include 'pingpong/_field.html' with field=form.location badge="Optional" %}
+    <div class="grid gap-3 sm:grid-cols-2">
+      <button type="submit" class="btn-paddle w-full bg-paddle-600">
+        {% icon "check" size="sm" css="flex-none" %}
+        Save changes
+      </button>
+      <a href="{{ back_url }}" class="btn-ghost w-full">
+        {% icon "x" size="sm" css="flex-none" %}
+        Cancel
+      </a>
     </div>
+  </form>
 </div>
 {% endblock %}

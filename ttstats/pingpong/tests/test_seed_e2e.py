@@ -123,7 +123,7 @@ class TestCalendarSeed:
         for _ in range(2):
             _seed()
             me = Player.objects.get(name="E2E Calendar Player")
-            assert ScheduledMatch.all_objects.filter(club=me.club).count() == 6
+            assert ScheduledMatch.all_objects.filter(club=me.club).count() == 12
             assert Match.all_objects.filter(club=me.club, is_confirmed=True).count() == 3
             # The season specs assert an empty doubles table.
             assert not PlayerRating.all_objects.filter(club=me.club).exists()

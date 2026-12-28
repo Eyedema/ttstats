@@ -1,0 +1,21 @@
+{% load player_tags %}
+{% comment %}
+Each side's chance to win a match still to play: a bar in the two players'
+hues, the viewer's side first when they play. Only spans, so it also fits
+inside a link.
+
+Context: `first`, `other` (a Player of each side), `first_pct`, `other_pct`.
+Optional: `mine` (the first side is the viewer's), `partner` (they play
+doubles). `rating_system` comes from the context processor.
+{% endcomment %}
+<span class="mt-2 block" data-win-chance data-rating-system="{{ rating_system }}">
+  <span class="flex h-1.5 gap-0.5" aria-hidden="true">
+    <span class="{{ first|hue }} hue-bar" style="width:{{ first_pct }}%"></span>
+    <span class="{{ other|hue }} hue-fill flex-1"></span>
+  </span>
+  <span class="mt-1 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-muted-foreground">
+    <span>{% if mine %}{% if partner %}Your side{% else %}You{% endif %}{% else %}<span class="sr-only">First side</span>{% endif %} <span class="n text-bone">{{ first_pct }}%</span></span>
+    <span>chance to win</span>
+    <span><span class="sr-only">{% if mine %}Them{% else %}Second side{% endif %}</span> <span class="n text-bone">{{ other_pct }}%</span></span>
+  </span>
+</span>

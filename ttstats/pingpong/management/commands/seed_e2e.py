@@ -444,6 +444,8 @@ class Command(BaseCommand):
             (busy, 19, [me], [ana]),
             (busy, 20, [me, ana], [bart, max_]),
             (busy, 21, [me], [max_]),
+            # A year on: doubles for the specs that record a result (KAN-184).
+            *((busy.replace(year=busy.year + 1), hour, [me, bart], [ana, max_]) for hour in range(10, 16)),
         ):
             scheduled = ScheduledMatch.all_objects.create(
                 club=club, location=hall, scheduled_date=day, scheduled_time=time(hour, 30)

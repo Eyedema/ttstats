@@ -1,293 +1,119 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
+{% load icon_tags player_tags %}
 
-{% block title %}Add Game Score - {{ match }} - Table Tennis Tracker{% endblock %}
+{% block title %}Game {{ next_game_number }}: {{ match.side1_label }} vs {{ match.side2_label }} - TTStats{% endblock %}
 {% block nav_title %}Add a game{% endblock %}
 
+{% comment %}
+One game's final score, typed by hand (KAN-184): two big number fields named
+after the sides, then the button for the next game, all above the fold. Which
+scores are possible is decided by live_scoring.py, through GameForm.clean().
+
+Without JavaScript only the desktop shortcuts are missing, and so is their list.
+{% endcomment %}
+
+{% block extra_css %}
+<style>
+  /* Here and not in app.css: only this page types scores. */
+  .score-field .field-input {
+    height: 5rem;
+    font-size: 2.5rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    appearance: textfield;
+  }
+
+  /* A desktop browser's arrows would push the number off centre. */
+  .score-field .field-input::-webkit-inner-spin-button {
+    display: none;
+  }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="max-w-2xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% url 'pingpong:match_detail' match.pk %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Match
-        </a>
+{% url 'pingpong:match_detail' match.pk as back_url %}
+<div class="mx-auto max-w-xl space-y-4">
+  <a href="{{ back_url }}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" %}
+    Match
+  </a>
+
+  <div class="flex items-baseline justify-between gap-3">
+    <h2 class="text-title">Game {{ next_game_number }}</h2>
+    <p class="text-sm font-semibold text-muted-foreground"><span class="n text-bone">{{ match.team1_score }}–{{ match.team2_score }}</span> · best of {{ match.best_of }}</p>
+  </div>
+
+  <form method="post" class="space-y-4" data-score-form>
+    {% csrf_token %}
+    <input type="hidden" name="game_number" value="{{ next_game_number }}">
+
+    <div class="grid grid-cols-2 items-end gap-4">
+      <div class="{{ match.side1_players.0|hue }} flex min-w-0 gap-2.5">
+        <span class="hue-bar w-1"></span>
+        {% include 'pingpong/_field.html' with field=form.team1_score label=match.side1_label wrapper_class="score-field min-w-0 flex-1 break-words" %}
+      </div>
+      <div class="{{ match.side2_players.0|hue }} flex min-w-0 gap-2.5">
+        <span class="hue-bar w-1"></span>
+        {% include 'pingpong/_field.html' with field=form.team2_score label=match.side2_label wrapper_class="score-field min-w-0 flex-1 break-words" %}
+      </div>
     </div>
 
-    <!-- Match Context Card -->
-    <div class="rounded-lg border bg-gradient-to-r from-primary to-primary/90 text-primary-foreground p-6">
-        <div class="flex items-center justify-between">
-            <div>
-                <p class="text-sm opacity-80 mb-1">Adding score for</p>
-                {% if match.is_double %}
-                <h2 class="text-2xl font-bold">{{ match.side1_label }} vs {{ match.side2_label }}</h2>
-                <p class="text-sm opacity-90 mt-1">
-                    ({% for p in match.side1_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %}
-                    vs
-                    {% for p in match.side2_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %})
-                </p>
-                <p class="text-sm opacity-90 mt-1">{{ match.date_played|date:"F d, Y" }} • Best of {{ match.best_of }}</p>
-                {% else %}
-                <h2 class="text-2xl font-bold">{{ match.side1_label }} vs {{ match.side2_label }}</h2>
-                <p class="text-sm opacity-90 mt-1">{{ match.date_played|date:"F d, Y" }} • Best of {{ match.best_of }}</p>
-                {% endif %}
-            </div>
-            <div class="text-right">
-                <p class="text-sm opacity-80 mb-1">Current Score</p>
-                <div class="text-3xl font-bold">{{ match.team1_score }} - {{ match.team2_score }}</div>
-            </div>
-        </div>
+    {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
+    {# The game number is hidden, so its error has no field to sit beside. #}
+    {% for error in form.game_number.errors %}
+    <p class="text-sm text-destructive" role="alert">{{ error }}</p>
+    {% endfor %}
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      {# The first button is the one Enter in a field presses. #}
+      <button type="submit" name="add_another" value="1" class="btn-paddle w-full bg-paddle-600">
+        {% icon "check" size="sm" css="flex-none" %}
+        Save and add the next game
+      </button>
+      <button type="submit" class="btn-ghost w-full" data-save-only>Save and go to the match</button>
     </div>
 
-    <!-- Form Card -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-6">
-            <!-- Header -->
-            <div class="flex items-center gap-4 mb-6 pb-6 border-b">
-                <div class="w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
-                    {% icon "circle-plus" css="w-6 h-6" %}
-                </div>
-                <div>
-                    <h3 class="text-2xl font-bold">Add Game Score</h3>
-                    <p class="text-sm text-muted-foreground">Record the result of game #{{ next_game_number }}</p>
-                </div>
-            </div>
+    {% include 'pingpong/_field.html' with field=form.duration_minutes badge="Optional" %}
+  </form>
 
-            <!-- Display form errors -->
-            {% if form.non_field_errors %}
-            <div class="rounded-lg border border-destructive bg-destructive/10 p-4 mb-6">
-                <div class="flex items-center gap-2 text-destructive">
-                    {% icon "circle-alert" css="w-5 h-5" %}
-                    <span class="font-medium">{{ form.non_field_errors }}</span>
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- Form -->
-            <form method="post" class="space-y-6">
-                {% csrf_token %}
-
-                <!-- Game Number (hidden, auto-filled) -->
-                <input type="hidden" name="game_number" value="{{ next_game_number }}">
-
-                <!-- Score Section -->
-                <div class="space-y-4">
-                    <h4 class="text-lg font-semibold flex items-center gap-2">
-                        {% icon "hash" css="w-5 h-5" %}
-                        Game Score
-                    </h4>
-
-                    <div class="grid grid-cols-2 gap-6">
-                        <!-- Player 1 Score -->
-                        <div class="space-y-2">
-                            <label class="text-sm font-medium leading-none" for="id_team1_score">
-                                {% if match.is_double %}
-                                    {{ match.side1_label }}
-                                    <span class="text-xs text-muted-foreground block mt-0.5">
-                                        ({% for p in match.side1_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %})
-                                    </span>
-                                {% else %}
-                                    {{ match.side1_label }}
-                                {% endif %}
-                                <span class="text-destructive">*</span>
-                            </label>
-                            <input
-                                type="number"
-                                name="team1_score"
-                                id="id_team1_score"
-                                value="{{ form.team1_score.value|default:'0' }}"
-                                min="0"
-                                max="99"
-                                class="flex h-16 w-full rounded-md border border-input bg-card px-4 py-2 text-3xl font-bold text-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 {% if form.team1_score.errors %}border-destructive{% endif %}"
-                                required
-                                autofocus
-                            />
-                            {% if form.team1_score.errors %}
-                            {% for error in form.team1_score.errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-
-                        <!-- Player 2 Score -->
-                        <div class="space-y-2">
-                            <label class="text-sm font-medium leading-none" for="id_team2_score">
-                                {% if match.is_double %}
-                                    {{ match.side2_label }}
-                                    <span class="text-xs text-muted-foreground block mt-0.5">
-                                        ({% for p in match.side2_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %})
-                                    </span>
-                                {% else %}
-                                    {{ match.side2_label }}
-                                {% endif %}
-                                <span class="text-destructive">*</span>
-                            </label>
-                            <input
-                                type="number"
-                                name="team2_score"
-                                id="id_team2_score"
-                                value="{{ form.team2_score.value|default:'0' }}"
-                                min="0"
-                                max="99"
-                                class="flex h-16 w-full rounded-md border border-input bg-card px-4 py-2 text-3xl font-bold text-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 {% if form.team2_score.errors %}border-destructive{% endif %}"
-                                required
-                            />
-                            {% if form.team2_score.errors %}
-                            {% for error in form.team2_score.errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    <div class="rounded-lg bg-muted/50 p-4 text-sm text-muted-foreground">
-                        <div class="flex items-center gap-2">
-                            {% icon "info" css="w-4 h-4" %}
-                            <span>Standard table tennis games are played to 11 points (must win by 2)</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Duration (Optional) -->
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between">
-                        <label class="text-sm font-medium leading-none" for="id_duration_minutes">
-                            Duration (minutes)
-                        </label>
-                        <span class="text-xs text-muted-foreground">Optional</span>
-                    </div>
-                    <input 
-                        type="number" 
-                        name="duration_minutes" 
-                        id="id_duration_minutes"
-                        value="{{ form.duration_minutes.value|default:'' }}"
-                        min="1"
-                        max="300"
-                        placeholder="How long did this game take?"
-                        class="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 {% if form.duration_minutes.errors %}border-destructive{% endif %}" 
-                    />
-                    {% if form.duration_minutes.errors %}
-                    {% for error in form.duration_minutes.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% else %}
-                    <p class="text-sm text-muted-foreground">Track how long each game lasted</p>
-                    {% endif %}
-                </div>
-
-                <div class="border-t pt-6"></div>
-
-                <!-- Form Actions -->
-                <div class="flex gap-3 justify-end">
-                    <a href="{% url 'pingpong:match_detail' match.pk %}" class="inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors">
-                        {% icon "x" css="w-4 h-4" %}
-                        Cancel
-                    </a>
-                    <button type="submit" name="add_another" value="1" class="inline-flex items-center justify-center gap-2 rounded-md border border-primary bg-card px-4 py-2 text-sm font-medium text-primary hover:bg-secondary transition-colors">
-                        {% icon "chevron-last" css="w-4 h-4" %}
-                        Save & Add Next
-                    </button>
-                    <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
-                        {% icon "check" css="w-4 h-4" %}
-                        Save & Finish
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Help Card -->
-    <div class="rounded-lg border border-primary/20 bg-primary/5 p-4">
-        <div class="flex gap-3">
-            {% icon "lightbulb" css="w-5 h-5 text-primary flex-shrink-0" %}
-            <div>
-                <h3 class="font-semibold text-sm mb-1">Quick Tips</h3>
-                <ul class="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-                    <li>The winner is automatically determined based on the scores</li>
-                    <li>Use "Save & Add Next" to quickly record multiple games</li>
-                    <li>The match winner updates automatically when a player reaches the required wins</li>
-                </ul>
-            </div>
-        </div>
-    </div>
+  <div data-shortcuts hidden>
+    <p class="hidden text-xs text-muted-foreground lg:block">
+      Keyboard: 0–9 starts typing, Enter saves and adds the next game, Shift + Enter saves and goes to the match,
+      Alt + 1–{{ score_presets|length }} fills in {% for one, two in score_presets %}{{ one }}–{{ two }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+    </p>
+  </div>
 </div>
 
 {{ score_presets|json_script:"score-presets" }}
 <script>
-    const SCORE_PRESETS = JSON.parse(
-        document.getElementById('score-presets').textContent
-    );
-    // Keyboard shortcuts for quick scoring
-    document.addEventListener('keydown', function(e) {
-        const team1Input = document.getElementById('id_team1_score');
-        const team2Input = document.getElementById('id_team2_score');
-        const durationInput = document.getElementById('id_duration_minutes');
-        const form = document.querySelector('form');
+  // Desktop shortcuts. The scorelines come from live_scoring.py.
+  (function () {
+    const presets = JSON.parse(document.getElementById('score-presets').textContent);
+    const form = document.querySelector('[data-score-form]');
+    const one = form.elements.team1_score;
+    const two = form.elements.team2_score;
+    document.querySelector('[data-shortcuts]').hidden = false;
 
-        // Don't trigger if user is typing in duration field
-        if (document.activeElement === durationInput) {
-            return;
-        }
-
-        // Number keys 0-9 for team 1 score (when not focused elsewhere)
-        if (e.key >= '0' && e.key <= '9' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            if (document.activeElement !== team1Input && document.activeElement !== team2Input) {
-                e.preventDefault();
-                team1Input.focus();
-                team1Input.value = e.key;
-            }
-        }
-
-        // Tab to switch between scores
-        if (e.key === 'Tab' && document.activeElement === team1Input) {
-            e.preventDefault();
-            team2Input.focus();
-            team2Input.select();
-        }
-
-        // Ctrl/Cmd + Enter to save and add another
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-            e.preventDefault();
-            const addAnotherBtn = document.querySelector('button[name="add_another"]');
-            addAnotherBtn.click();
-        }
-
-        // Shift + Enter to save and finish
-        if (e.shiftKey && e.key === 'Enter') {
-            e.preventDefault();
-            form.submit();
-        }
-
-        // Quick score presets. The scorelines come from the server, which
-        // derives them from the scoring rules in live_scoring.py -- they used
-        // to be four hard-coded cases here.
-        if (e.altKey) {
-            const preset = SCORE_PRESETS[Number(e.key) - 1];
-            if (preset) {
-                e.preventDefault();
-                team1Input.value = preset[0];
-                team2Input.value = preset[1];
-            }
-        }
+    document.addEventListener('keydown', function (event) {
+      const active = document.activeElement;
+      if (event.altKey) {
+        // The key's place, not its character: Alt+1 types "¡" on a Mac.
+        const digit = /^Digit(\d)$/.exec(event.code);
+        const preset = digit && presets[digit[1] - 1];
+        if (!preset) return;
+        event.preventDefault();
+        one.value = preset[0];
+        two.value = preset[1];
+      } else if (event.key === 'Enter' && active && active.form === form && active.matches('input')) {
+        if (!event.shiftKey && !event.ctrlKey && !event.metaKey) return; // the browser's own Enter
+        event.preventDefault();
+        form.requestSubmit(form.querySelector(event.shiftKey ? '[data-save-only]' : '[name="add_another"]'));
+      } else if (/^\d$/.test(event.key) && active === document.body && !event.ctrlKey && !event.metaKey) {
+        one.focus();
+        one.value = '';
+      }
     });
-    
-    // Show keyboard shortcuts hint
-    const helpText = document.createElement('div');
-    helpText.className = 'mt-4 text-xs text-muted-foreground';
-    helpText.innerHTML = `
-        <div class="flex items-center gap-2 mb-1">
-            {% icon "keyboard" css="w-4 h-4" %}
-            <span class="font-semibold">Keyboard Shortcuts:</span>
-        </div>
-        <ul class="space-y-0.5 ml-6">
-            <li><kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">0-9</kbd> Quick entry for Team/Player 1</li>
-            <li><kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">Tab</kbd> Switch to Team/Player 2</li>
-            <li><kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">Ctrl</kbd>+<kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">Enter</kbd> Save & Add Next</li>
-            <li><kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">Shift</kbd>+<kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">Enter</kbd> Save & Finish</li>
-            <li><kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">Alt</kbd>+<kbd class="px-1.5 py-0.5 text-xs bg-muted rounded">1-${SCORE_PRESETS.length}</kbd> Quick scores (${SCORE_PRESETS.map(s => s.join('-')).join(', ')})</li>
-        </ul>
-    `;
-    document.querySelector('.space-y-6').appendChild(helpText);
+  })();
 </script>
 {% endblock %}

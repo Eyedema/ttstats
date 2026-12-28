@@ -202,7 +202,25 @@ class GameForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Game
         fields = ['game_number', 'team1_score', 'team2_score', 'duration_minutes']
-    
+        labels = {'duration_minutes': 'Minutes played'}
+        widgets = {
+            'team1_score': forms.NumberInput(
+                attrs={'inputmode': 'numeric', 'min': 0, 'max': 99, 'autofocus': True}
+            ),
+            'team2_score': forms.NumberInput(
+                attrs={'inputmode': 'numeric', 'min': 0, 'max': 99}
+            ),
+            'duration_minutes': forms.NumberInput(
+                attrs={'inputmode': 'numeric', 'min': 1, 'max': 300}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # An empty box, not the model's 0: typing 11 beside it could make 110.
+        for name in ('team1_score', 'team2_score'):
+            self.fields[name].initial = None
+
     def clean(self):
         cleaned_data = super().clean()
         t1_score = cleaned_data.get('team1_score')
@@ -279,32 +297,19 @@ class ScheduledMatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
 
     scoped_choice_fields = ("player1", "player2", "location")
 
-    player1 = forms.ModelChoiceField(
-    queryset=Player.objects.all(),
-    required=True,
-    widget=forms.Select()
-    )
-    player2 = forms.ModelChoiceField(
-        queryset=Player.objects.all(),
-        required=True,
-        widget=forms.Select()
-    )
+    player1 = _player_field(required=True)
+    player2 = _player_field(required=True)
 
     class Meta:
         model = ScheduledMatch
         fields = ['scheduled_date', 'scheduled_time', 'location', 'notes']
+        labels = {'scheduled_date': 'Date', 'scheduled_time': 'Time'}
+        help_texts = {'scheduled_date': '', 'scheduled_time': ''}
         widgets = {
-            'scheduled_date': forms.DateInput(attrs={
-                'type': 'date'
-            }),
-            'scheduled_time': forms.TimeInput(attrs={
-                'type': 'time'
-            }),
+            'scheduled_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'scheduled_time': forms.TimeInput(attrs={'type': 'time'}, format='%H:%M'),
             'location': forms.Select(),
-            'notes': forms.Textarea(attrs={
-                'rows': 3,
-                'placeholder': 'Any additional notes about the scheduled match...'
-            })
+            'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
     def clean(self):
@@ -316,14 +321,16 @@ class ScheduledMatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
 
         # Ensure players are different
         if player1 and player2 and player1 == player2:
-            raise forms.ValidationError("Player 1 and Player 2 must be different!")
+            self.add_error("player2", "Player 1 and Player 2 must be different!")
 
         # Ensure date is in the future
         if scheduled_date:
             from django.utils import timezone
             today = timezone.now().date()
             if scheduled_date < today:
-                raise forms.ValidationError("Scheduled date must be today or in the future!")
+                self.add_error(
+                    "scheduled_date", "Scheduled date must be today or in the future!"
+                )
 
         return cleaned_data
 
@@ -333,7 +340,7 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
 
     scoped_choice_fields = ("player1", "player2", "player3", "player4", "location")
 
-    best_of = _best_of_field()
+    best_of = _best_of_field(help_text="")
     player1 = _player_field(required=True)
     player2 = _player_field(required=True)
     player3 = _player_field(required=False)
@@ -347,16 +354,9 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
             'match_type': 'Match Type',
             'best_of': 'Best Of',
         }
-        help_texts = {
-            'date_played': 'When the match was played',
-            'match_type': 'Type of match',
-            'best_of': 'Number of games to play',
-            'location': 'Where the match took place',
-            'notes': 'Additional observations or comments',
-        }
         widgets = {
             'is_double': forms.Select(
-                choices=[(False, 'Single'), (True, 'Double')],
+                choices=[(False, 'Singles'), (True, 'Doubles')],
             ),
             # format= matters: without it Django renders the datetime in a
             # shape <input type="datetime-local"> refuses, and the field comes
@@ -422,7 +422,6 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
             if user and not user.is_staff:
                 for field_name in ['player1', 'player2', 'player3', 'player4', 'is_double']:
                     self.fields[field_name].disabled = True
-                    self.fields[field_name].help_text = "Players are locked based on the scheduled match"
 
     def clean(self):
         """Validate player uniqueness and singles/doubles requirements"""
@@ -681,13 +680,11 @@ class ScheduledMatchEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
     class Meta:
         model = ScheduledMatch
         fields = ['scheduled_date', 'scheduled_time', 'location']
+        labels = {'scheduled_date': 'Date', 'scheduled_time': 'Time'}
+        help_texts = {'scheduled_date': '', 'scheduled_time': ''}
         widgets = {
-            'scheduled_date': forms.DateInput(
-                attrs={'type': 'date'}
-            ),
-            'scheduled_time': forms.TimeInput(
-                attrs={'type': 'time'}
-            ),
+            'scheduled_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'scheduled_time': forms.TimeInput(attrs={'type': 'time'}, format='%H:%M'),
             'location': forms.Select()
         }
 
