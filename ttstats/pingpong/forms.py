@@ -459,8 +459,8 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
     private_participants = forms.ModelMultipleChoiceField(
         queryset=Player.objects.none(),  # Will be set in __init__
         required=False,
-        widget=forms.CheckboxSelectMultiple,
-        help_text="Select players to enter into this private championship"
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "h-5 w-5 flex-none"}),
+        help_text="At least two. Pick yourself too if you are playing.",
     )
 
     class Meta:
@@ -481,15 +481,16 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             }),
             'description': forms.Textarea(attrs={
                 'rows': 4,
-                'placeholder': 'Championship rules, format, prizes, etc.'
+                'placeholder': 'Rules, prizes, etc.'
             }),
             'championship_type': forms.Select(),
             'is_public': forms.CheckboxInput(attrs={
-                'class': 'h-4 w-4 rounded border-input'
+                'class': 'mt-0.5 h-5 w-5 flex-none'
             }),
             'max_participants': forms.NumberInput(attrs={
                 'min': 2,
-                'max': 100
+                'max': 100,
+                'inputmode': 'numeric'
             }),
             'start_date': forms.DateInput(attrs={
                 'type': 'date'
@@ -498,6 +499,16 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
                 'type': 'date'
             }),
             'location': forms.Select()
+        }
+        # The model's help texts repeat the labels.
+        help_texts = {
+            'name': '',
+            'description': '',
+            'championship_type': '',
+            'max_participants': 'Players, or teams in doubles',
+            'start_date': '',
+            'registration_deadline': 'Required, and before the start date',
+            'location': '',
         }
 
     def __init__(self, *args, **kwargs):
@@ -518,7 +529,8 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
         else:
             self.fields['private_participants'].queryset = Player.objects.none()
             self.fields['private_participants'].help_text = (
-                "Doubles entries are created when players register with a partner"
+                "In doubles, players enter themselves with a partner, "
+                "so the cup has to be open to the club."
             )
 
         # Make registration_deadline required only for public championships
@@ -526,6 +538,7 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             self.fields['registration_deadline'].required = False
 
     def clean(self):
+        """Each rule names the field its message belongs beside (KAN-184)."""
         cleaned_data = super().clean()
         is_public = cleaned_data.get('is_public')
         registration_deadline = cleaned_data.get('registration_deadline')
@@ -536,14 +549,14 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
         # Validate registration deadline for public championships
         if is_public and not registration_deadline:
             raise forms.ValidationError(
-                "Registration deadline is required for public championships"
+                {"registration_deadline": "Registration deadline is required for public championships"}
             )
 
         # Validate dates
         if registration_deadline and start_date:
             if registration_deadline >= start_date:
                 raise forms.ValidationError(
-                    "Registration deadline must be before championship start date"
+                    {"registration_deadline": "Registration deadline must be before championship start date"}
                 )
 
         # Validate start date is in the future
@@ -551,18 +564,18 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             from django.utils import timezone
             if start_date < timezone.now().date():
                 raise forms.ValidationError(
-                    "Championship start date must be in the future"
+                    {"start_date": "Championship start date must be in the future"}
                 )
 
         # Validate private championship has participants
         if not is_public:
             if not private_participants or private_participants.count() < 2:
                 raise forms.ValidationError(
-                    "Private championships must have at least 2 participants"
+                    {"private_participants": "Private championships must have at least 2 participants"}
                 )
             if private_participants.count() > max_participants:
                 raise forms.ValidationError(
-                    f"Number of participants ({private_participants.count()}) exceeds maximum ({max_participants})"
+                    {"max_participants": f"Number of participants ({private_participants.count()}) exceeds maximum ({max_participants})"}
                 )
 
         return cleaned_data
@@ -583,6 +596,20 @@ class ChampionshipEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm)
             }),
             'location': forms.Select(),
             'status': forms.Select()
+        }
+        help_texts = {'name': '', 'description': '', 'location': ''}
+
+
+class PlayerForm(StyledFormMixin, forms.ModelForm):
+    """Add a player, or edit one."""
+
+    class Meta:
+        model = Player
+        fields = ["name", "nickname", "playing_style", "notes"]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
+        help_texts = {
+            "nickname": "Shown instead of the name",
+            "notes": "Strengths, weaknesses, etc. Shown on the player's page.",
         }
 
 

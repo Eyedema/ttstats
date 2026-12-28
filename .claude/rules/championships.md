@@ -5,8 +5,10 @@ paths:
   - "ttstats/pingpong/models.py"
   - "ttstats/pingpong/views.py"
   - "ttstats/pingpong/templates/pingpong/championship*.html"
+  - "ttstats/pingpong/templates/pingpong/_championship*.html"
   - "ttstats/pingpong/tests/test_championship*.py"
   - "ttstats/pingpong/tests/test_cups.py"
+  - "ttstats/pingpong/tests/test_cup_player_forms.py"
 ---
 
 # Championships
@@ -51,4 +53,9 @@ paths:
   they redirect to. Flash messages are printed inside `#cup` for htmx only.
 - `_championship_participants.html` is the *create form's* picker, not the
   page's list of entrants.
+- **The create form has no script** (KAN-184): a `:has()` rule on the "Open to
+  the whole club" checkbox hides `data-when="public"` (the deadline) or
+  `"private"` (the picker). A part with an error drops its `data-when`. Only
+  optional fields are folded, and `ChampionshipCreateForm.clean()` puts each
+  rule on a field. `test_cup_player_forms.py`, `cup-player-forms*.spec.js`.
 - E2E: `e2e-cups` (`cups.json`), alone in its own club. `cups*.spec.js`.

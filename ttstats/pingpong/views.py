@@ -49,7 +49,7 @@ from ttstats.middleware import get_current_club
 
 from . import championships, live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings, seasons
 from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
-    ChampionshipCreateForm, ChampionshipEditForm, ChampionshipFilterForm, ChampionshipPartnerForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
+    ChampionshipCreateForm, ChampionshipEditForm, ChampionshipFilterForm, ChampionshipPartnerForm, ScheduledMatchEditForm, LeaderboardScopeForm, PlayerForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
 from .managers import scope_to_active_club
@@ -1081,7 +1081,7 @@ class PlayerCreateView(LoginRequiredMixin, CreateView):
 
     model = Player
     template_name = "pingpong/player_form.html"
-    fields = ["name", "nickname", "playing_style", "notes"]
+    form_class = PlayerForm
     success_url = reverse_lazy("pingpong:player_list")
 
     def form_valid(self, form):
@@ -1096,7 +1096,7 @@ class PlayerUpdateView(LoginRequiredMixin, UpdateView):
 
     model = Player
     template_name = "pingpong/player_form.html"
-    fields = ["name", "nickname", "playing_style", "notes"]
+    form_class = PlayerForm
 
     def get_object(self, queryset=None):
         obj = super().get_object(queryset)
@@ -2954,10 +2954,6 @@ class ChampionshipParticipantsFragmentView(LoginRequiredMixin, TemplateView):
             "championship_type", Championship.ChampionshipType.SINGLES
         )
         context["form"] = ChampionshipCreateForm(championship_type=championship_type)
-        # Private championships are the ones that pick participants up front;
-        # is_public arrives via hx-include so the swap keeps the current
-        # visibility rather than resetting it.
-        context["show_participants"] = self.request.GET.get("is_public") != "on"
         return context
 
 

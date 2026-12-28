@@ -1,40 +1,32 @@
 {% comment %}
-The participant picker, whose contents depend on championship_type.
+Who plays in a private cup, on the create form.
 
-Swapped in by htmx when the type <select> changes. The page used to rebuild
-the whole URL and reload itself to get this, throwing away everything the
-user had already typed into the form.
+ChampionshipParticipantsFragmentView renders it again when the format changes,
+and htmx swaps it whole, so it carries its own `id`. `data-when` is what
+championship_form.html hides it on while the cup is open to the club; it is
+dropped when there is an error to show.
 
-Rendered by ChampionshipParticipantsFragmentView, and included directly on
-first paint so the markup only exists in one place.
+Doubles lists nobody: those entries are made by registering with a partner,
+which the field's help text says.
 {% endcomment %}
-<div id="private-participants-section" class="border-t pt-6"
-     {% if not show_participants %}style="display: none;"{% endif %}>
-    <h3 class="text-base md:text-lg font-semibold mb-4">Select Participants</h3>
-    <div class="space-y-2">
-        <label class="text-sm font-medium leading-none">
-            Participants <span class="text-destructive">*</span>
-        </label>
-
-        {% if form.private_participants.field.queryset %}
-        <div class="max-h-64 overflow-y-auto border rounded-md p-3 space-y-2">
-            {% for choice in form.private_participants %}
-            <div class="flex items-center gap-2">
-                {{ choice.tag }}
-                <label for="{{ choice.id_for_label }}" class="text-sm cursor-pointer">
-                    {{ choice.choice_label }}
-                </label>
-            </div>
-            {% endfor %}
-        </div>
-        {% endif %}
-
-        {% for error in form.private_participants.errors %}
-        <p class="text-sm text-destructive">{{ error }}</p>
-        {% empty %}
-        <p class="text-sm text-muted-foreground">
-            {% firstof form.private_participants.help_text "Select players for this private championship" %}
-        </p>
-        {% endfor %}
-    </div>
-</div>
+<fieldset id="private-participants-section" class="min-w-0"
+          {% if not form.private_participants.errors %}data-when="private"{% endif %}>
+  <legend class="mb-2 text-sm font-medium leading-none">Players <span class="text-destructive">*</span></legend>
+  {% for error in form.private_participants.errors %}
+  <p class="mb-2 text-xs md:text-sm text-destructive">{{ error }}</p>
+  {% endfor %}
+  {% if form.private_participants.help_text %}
+  <p class="mb-2 text-xs md:text-sm text-muted-foreground">{{ form.private_participants.help_text }}</p>
+  {% endif %}
+  {% if form.private_participants.subwidgets %}
+  <div class="surface max-h-64 divide-y divide-court-line overflow-y-auto">
+    {% for choice in form.private_participants.subwidgets %}
+    <label class="flex min-h-[44px] cursor-pointer items-center gap-3 px-3 py-1" for="{{ choice.id_for_label }}">
+      {{ choice.tag }}
+      {% include 'pingpong/_player_tile.html' with player=choice.data.value.instance only %}
+      <span class="min-w-0 break-words text-[15px] font-extrabold">{{ choice.choice_label }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% endif %}
+</fieldset>
