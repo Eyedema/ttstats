@@ -53,7 +53,8 @@ module.exports = function playerListCases(test, { js = true } = {}) {
     await expect(main.getByRole('link', {
       name: /^E2E Player You Provisional \d+ give or take \d+$/,
     })).toBeVisible();
-    await expect(main.getByRole('link', { name: /^E2E Momentum Unrated$/ })).toBeVisible();
+    // Whoever is still unrated: other specs play matches for the seeded players.
+    await expect(main.getByRole('link', { name: /^E2E [\w ]+ Unrated$/ }).first()).toBeVisible();
   });
 
   test('a tile has the colour that player has on the Table', async ({ page }) => {
