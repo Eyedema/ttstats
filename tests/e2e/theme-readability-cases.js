@@ -19,9 +19,10 @@ async function token(page, name) {
   return `rgb(${triple.split(/\s+/).join(', ')})`;
 }
 
-/** Every visible text under `selector`: how many, and those below 4.5:1. */
-function lowContrast(page, selector) {
-  return page.evaluate((sel) => {
+/** Every visible text under `selector`: how many, and those below 4.5:1.
+ *  `skip`: a selector for text that is not measured. */
+function lowContrast(page, selector, skip = 'script, style') {
+  return page.evaluate(([sel, skipped]) => {
     const parse = (c) => {
       const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number);
       return { rgb: [r, g, b], a };
@@ -48,7 +49,7 @@ function lowContrast(page, selector) {
     while (walker.nextNode()) {
       const text = walker.currentNode.textContent.trim();
       const el = walker.currentNode.parentElement;
-      if (!text || !el.getClientRects().length || el.closest('script, style')) continue;
+      if (!text || !el.getClientRects().length || el.closest(skipped)) continue;
       checked += 1;
       const bg = background(el);
       const fg = over(parse(getComputedStyle(el).color), bg);
@@ -57,7 +58,7 @@ function lowContrast(page, selector) {
       if (ratio < 4.5) bad.push(`${ratio.toFixed(2)} "${text.slice(0, 40)}"`);
     }
     return { checked, bad };
-  }, selector);
+  }, [selector, skip]);
 }
 
 function themeReadabilityCases(scheme) {
@@ -196,4 +197,4 @@ function themeReadabilityCases(scheme) {
   });
 }
 
-module.exports = { themeReadabilityCases };
+module.exports = { themeReadabilityCases, lowContrast };

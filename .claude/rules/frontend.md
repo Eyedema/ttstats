@@ -64,6 +64,7 @@ page has its own `size`, `level`, `note` or `text`.
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
 | `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
 | `_versus.html` | `player1`, `player2`, `rows` (label, one, two, [notes]) | Two players' figures as a table, player 1 left. Swapping the players mirrors it. |
+| `_pager.html` | `page_obj`, [`label`="Pages", `query`] | Previous / Next under a paginated list. One page renders nothing. `query` keeps the page's filters, already encoded. |
 
 - **`_match_row.html` needs `views.cache_side_players(match)`** over prefetched
   participants; then a row costs no query. `pov` is deliberately not called

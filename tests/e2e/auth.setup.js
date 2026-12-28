@@ -13,6 +13,9 @@ const GLICKO_AUTH_FILE = path.join(__dirname, '.auth', 'glicko.json');
 // The second phone of the two-phone specs (KAN-155): E2E Partner, the guest.
 const PARTNER_AUTH_FILE = path.join(__dirname, '.auth', 'partner.json');
 
+// The cups player (KAN-180): championships in a club of their own.
+const CUPS_AUTH_FILE = path.join(__dirname, '.auth', 'cups.json');
+
 async function authenticate(page, username, file) {
   await page.goto('/accounts/login/');
   await page.fill('input[name="username"]', username);
@@ -56,4 +59,11 @@ setup('authenticate the partner (second phone)', async ({ browser }) => {
   await context.close();
 });
 
-module.exports = { AUTH_FILE, SEASONS_AUTH_FILE, GLICKO_AUTH_FILE, PARTNER_AUTH_FILE };
+setup('authenticate the cups player', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await authenticate(page, 'e2e-cups', CUPS_AUTH_FILE);
+  await context.close();
+});
+
+module.exports = { AUTH_FILE, SEASONS_AUTH_FILE, GLICKO_AUTH_FILE, PARTNER_AUTH_FILE, CUPS_AUTH_FILE };

@@ -198,3 +198,44 @@ class TestOfflineReaders:
         # Reader A is untouched: nothing live.
         reader = Player.objects.get(name="E2E Reader")
         assert not Match.all_objects.filter(is_live=True, participants__player=reader).exists()
+
+
+@pytest.mark.django_db
+class TestCups:
+    """KAN-180: championships for the Cups specs, in a club of their own."""
+
+    def test_one_running_and_one_finished_survive_a_reseed(self):
+        from pingpong.models import Championship, ScheduledMatch
+
+        _seed()
+        _seed()
+        cups = Championship.all_objects.filter(club__slug="e2e-cup-club")
+        assert dict(cups.values_list("name", "status")) == {
+            "E2E Running Cup": "in_progress",
+            "E2E Finished Cup": "completed",
+            "E2E Open Cup": "registration",
+            "E2E Open Doubles": "registration",
+        }
+        running = cups.get(name="E2E Running Cup")
+        assert running.entries.count() == 12
+        schedule = ScheduledMatch.all_objects.filter(championship=running)
+        assert schedule.count() == 132
+        assert schedule.filter(match__winner_side__isnull=False).count() == 12
+        assert Match.all_objects.filter(championship__in=cups).count() == 12 + 6
+
+        finished = cups.get(name="E2E Finished Cup")
+        assert str(finished.get_standings()[0]["entry"]) == "E2E Cup Player"
+
+    def test_nothing_reaches_another_clubs_pages(self):
+        _seed()
+        cup_players = Player.objects.filter(club__slug="e2e-cup-club")
+        assert cup_players.count() == 12
+        cup_matches = Match.all_objects.filter(participants__player__in=cup_players)
+        assert set(cup_matches.values_list("club__slug", flat=True)) == {"e2e-cup-club"}
+        assert not Match.all_objects.exclude(club__slug="e2e-cup-club").filter(
+            participants__player__in=cup_players
+        ).exists()
+        # Clubs are off in the e2e run: a rating would show in every table.
+        assert not PlayerRating.all_objects.filter(player__in=cup_players).exists()
+        memberships = Player.objects.get(name="E2E Cup Player").user.club_memberships
+        assert [m.club.slug for m in memberships.all()] == ["e2e-cup-club"]

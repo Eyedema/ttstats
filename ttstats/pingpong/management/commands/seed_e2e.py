@@ -13,9 +13,9 @@ from django.utils import timezone
 
 from pingpong import live_scoring as ls, point_rollups, services
 from pingpong.models import (
-    Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
-    LiveScorer, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating, Season,
-    SeasonStanding, Side,
+    Championship, Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
+    LiveScorer, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating,
+    RatingChange, ScheduledMatch, Season, SeasonStanding, Side,
 )
 
 E2E_USERNAME = "e2e"
@@ -49,11 +49,23 @@ E2E_EXPIRED_LOBBY_TOKEN = "e2e0expired0lobby000000000000000"
 E2E_READER = "e2e-reader"
 E2E_READER_B = "e2e-reader-b"
 E2E_READER_OFF = "e2e-reader-off"
+# Cups (KAN-180): a member of a club of its own, so a championship's results
+# reach no match list, Today, rating or picker another spec reads. The other
+# entrants are guests; the names are as long as real ones get.
+E2E_CUPS_USERNAME = "e2e-cups"
+E2E_CUP_ENTRANTS = (
+    "Bartholomew Featherstonehaugh", "Maximiliana von Hohenzollern",
+    "Oluwaseun Adebayo-Williams", "Jo Bo", "Konstantinos Papadopoulos",
+    "Anne-Sophie de La Rochefoucauld", "Dmitri Shostakovich-Petrov",
+    "Wolfeschlegelsteinhausenbergerdorff", "Srinivasa Ramanujan Iyengar",
+    "Guadalupe Hernández-Villanueva", "Mei Mei",
+)
 # Every player the seed rates. A re-seed starts them from scratch.
 E2E_PLAYER_NAMES = (
     "E2E Player", "E2E Opponent", "E2E Momentum", "E2E Seasons Player",
     "E2E Glicko Player", "E2E Chaos", "E2E Partner",
     "E2E Reader", "E2E Reader B", "E2E Reader Off",
+    "E2E Cup Player", *E2E_CUP_ENTRANTS,
 )
 
 
@@ -157,6 +169,7 @@ class Command(BaseCommand):
 
         archived_season = self._seed_archived_season(club, user, player, opponent)
         reader_match = self._seed_readers(second)
+        self._seed_cups()
 
         # The suite reads these off stdout rather than hard-coding a pk.
         self.stdout.write(f"E2E_USERNAME={E2E_USERNAME}")
@@ -419,6 +432,93 @@ class Command(BaseCommand):
         for p in (me, opponent):
             MatchConfirmation.objects.get_or_create(match=match, player=p)
         return match
+
+    def _seed_cups(self):
+        """One running and one finished championship, and two open for entries.
+
+        Running: twelve entrants, two rounds played. The schedule, the results,
+        the confirmations and the finish go through the app's own code. The two
+        open ones are for the specs that register and leave; a re-seed resets
+        them.
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-cup-club", defaults={"name": "E2E Cup Club"}
+        )
+        user, _ = User.objects.get_or_create(
+            username=E2E_CUPS_USERNAME, defaults={"email": "e2e-cups@example.test"}
+        )
+        user.set_password(E2E_PASSWORD)
+        user.save()
+        user.profile.email_verified = True
+        user.profile.save()
+        ClubMembership.objects.get_or_create(
+            club=club, user=user, defaults={"role": ClubRole.MEMBER}
+        )
+        me, _ = Player.objects.get_or_create(name="E2E Cup Player")
+        me.user = user
+        me.club = club
+        me.save()
+        guests = []
+        for name in E2E_CUP_ENTRANTS:
+            guest, _ = Player.objects.get_or_create(name=name)
+            guest.club = club
+            guest.save()
+            guests.append(guest)
+
+        Championship.all_objects.filter(club=club).delete()
+        today = timezone.now().date()
+
+        def cup(name, starts_in, entrants=(), **fields):
+            championship = Championship.all_objects.create(
+                name=name, club=club, created_by=guests[0], max_participants=12,
+                start_date=today + timedelta(days=starts_in),
+                registration_deadline=today + timedelta(days=5), **fields,
+            )
+            for players in entrants:
+                championship.register_entry(players)
+            return championship
+
+        def play(fixture, winner=Side.ONE):
+            match = Match.all_objects.create(
+                club=club, championship=fixture.championship, best_of=3,
+                match_type="tournament",
+                side1_entry=fixture.side1_entry, side2_entry=fixture.side2_entry,
+            )
+            services.set_match_sides(
+                match, list(fixture.side1_players), list(fixture.side2_players)
+            )
+            ScheduledMatch.all_objects.filter(pk=fixture.pk).update(match=match)
+            for n in (1, 2):
+                points = (11, 7) if winner == Side.ONE else (7, 11)
+                Game.objects.create(
+                    match=match, game_number=n, team1_score=points[0], team2_score=points[1]
+                )
+
+        def start(championship):
+            championship.generate_schedule()
+            Championship.all_objects.filter(pk=championship.pk).update(
+                status=Championship.Status.IN_PROGRESS
+            )
+            championship.refresh_from_db()
+            return ScheduledMatch.all_objects.filter(championship=championship)
+
+        running = cup("E2E Running Cup", -14, [[p] for p in (me, *guests)])
+        for fixture in start(running).filter(round_number__lte=2):
+            play(fixture)
+
+        finished = cup("E2E Finished Cup", -60, [[me], [guests[0]], [guests[1]]])
+        for fixture in start(finished):
+            play(fixture, Side.TWO if me in fixture.side2_players else Side.ONE)
+
+        cup("E2E Open Cup", 10, [[guests[0]], [guests[1]]])
+        cup("E2E Open Doubles", 10, [[guests[0], guests[1]]],
+            championship_type=Championship.ChampionshipType.DOUBLES)
+
+        # The clubs flag is off here, so twelve rated entrants would show up in
+        # the all-time table other specs assert.
+        entrants_ids = [p.pk for p in (me, *guests)]
+        RatingChange.objects.filter(player__in=entrants_ids).delete()
+        PlayerRating.all_objects.filter(player__in=entrants_ids).delete()
 
     def _seed_completed_live_match(self, player):
         """A FINISHED live-scored match, so the momentum specs have a chart.

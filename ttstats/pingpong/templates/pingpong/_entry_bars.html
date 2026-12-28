@@ -1,0 +1,9 @@
+{% load player_tags %}
+{% comment %}
+A hue bar per player of a side or a championship entry: one, or two for a pair.
+Decoration, so print the names beside it. Put it in an `items-stretch` flex
+row. An entry whose players were deleted keeps one bar.
+
+Context: `players` (a list).
+{% endcomment %}
+<span class="flex flex-none gap-0.5" aria-hidden="true">{% for player in players %}<span class="{{ player|hue }} hue-bar w-1"></span>{% empty %}<span class="hue-bar w-1"></span>{% endfor %}</span>

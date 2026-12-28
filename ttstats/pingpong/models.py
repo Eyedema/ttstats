@@ -1562,6 +1562,25 @@ class PlayerAchievement(models.Model):
         return f"{self.player} - {self.achievement}"
 
 
+def awaiting_confirmation():
+    """`not match.match_confirmed` as SQL, to annotate a Match queryset with.
+
+    Somebody verified who played has not confirmed. The property asks one query
+    per match, which a championship page paid once per result.
+    """
+    return Exists(
+        MatchParticipant.objects.filter(
+            match_id=OuterRef("pk"), player__user__profile__email_verified=True
+        ).exclude(
+            Exists(
+                MatchConfirmation.objects.filter(
+                    match_id=OuterRef("match_id"), player_id=OuterRef("player_id")
+                )
+            )
+        )
+    )
+
+
 class Championship(ClubStampedMixin, models.Model):
     """Championship model"""
 
@@ -1773,21 +1792,26 @@ class Championship(ClubStampedMixin, models.Model):
 
         return True
 
-    def get_standings(self):
+    def get_standings(self, entries=None, matches=None):
         """Calculate championship standings.
 
         Ranked by points (3 per win), then game difference, then games won,
-        then fewest games lost.
+        then fewest games lost. Only matches every verified player confirmed
+        count.
+
+        A caller that has them already passes the ``entries`` and the
+        ``matches``, annotated with ``waiting=awaiting_confirmation()``.
         """
-        matches = list(
-            Match.all_objects.filter(championship=self).prefetch_related(
-                'confirmations', 'participants__player__user__profile'
+        if entries is None:
+            entries = self.entries.prefetch_related('members__player')
+        if matches is None:
+            matches = Match.all_objects.filter(championship=self).annotate(
+                waiting=awaiting_confirmation()
             )
-        )
-        confirmed = [m for m in matches if m.match_confirmed]
+        confirmed = [m for m in matches if not m.waiting]
 
         standings = []
-        for entry in self.entries.prefetch_related('members__player'):
+        for entry in entries:
             played = wins = losses = games_won = games_lost = 0
 
             for match in confirmed:

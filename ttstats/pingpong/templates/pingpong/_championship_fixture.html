@@ -1,0 +1,25 @@
+{% comment %}
+One line of a championship's schedule that is not a `_match_row.html`: a match
+still to play, or a result this viewer may not open (someone outside the
+championship gets a 404 on its matches, so no link).
+
+Names wrap: two long ones on a phone would otherwise lose the second.
+
+Context: `side1`, `side2`, `date`. Optional: `time`, `location`, `result` (a
+Match), `record_url`, `edit_url`.
+{% endcomment %}
+<div class="flex items-center gap-3 py-2" data-fixture>
+  <span class="n w-14 flex-none text-[12px] font-semibold text-muted-foreground">{{ date|date:"D d" }}</span>
+  <span class="min-w-0 flex-1 break-words text-[13.5px] font-semibold">
+    <span class="{% if result and result.winner_side != 1 %}text-muted-foreground{% endif %}">{{ side1 }}</span>
+    <span class="text-muted-foreground">v</span>
+    <span class="{% if result and result.winner_side != 2 %}text-muted-foreground{% endif %}">{{ side2 }}</span>
+    {% if time %}<span class="block text-[12px] text-muted-foreground">{{ time|time:"H:i" }}{% if location %} · {{ location }}{% endif %}</span>{% endif %}
+  </span>
+  {% if result %}
+  <span class="n text-[15px]">{{ result.team1_score }}–{{ result.team2_score }}</span>
+  <span class="sr-only">{% if result.winner_side == 1 %}, won by {{ side1 }}{% elif result.winner_side == 2 %}, won by {{ side2 }}{% else %}, no winner yet{% endif %}</span>
+  {% endif %}
+  {% if edit_url %}<a href="{{ edit_url }}" class="flex min-h-[44px] min-w-[44px] flex-none items-center justify-center text-[13px] font-extrabold text-muted-foreground">Edit<span class="sr-only"> {{ side1 }} v {{ side2 }}</span></a>{% endif %}
+  {% if record_url %}<a href="{{ record_url }}" class="flex min-h-[44px] min-w-[44px] flex-none items-center justify-center text-[13px] font-extrabold text-paddle">Record<span class="sr-only"> {{ side1 }} v {{ side2 }}</span></a>{% endif %}
+</div>
