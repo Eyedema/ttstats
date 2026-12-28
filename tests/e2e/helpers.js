@@ -262,7 +262,7 @@ function optionValue(html, select, label) {
   throw new Error('No option ' + label + ' in ' + select);
 }
 
-function matchForm(html, token, { bestOf, opponent }) {
+function matchForm(html, token, { bestOf, opponent, datePlayed = '2024-01-06T12:00' }) {
   return {
     csrfmiddlewaretoken: token,
     // No player1: a member is always player 1 and the form doesn't send it.
@@ -272,7 +272,7 @@ function matchForm(html, token, { bestOf, opponent }) {
     is_double: 'False',
     // Dated long ago so the dozens of finished chaos matches sort to the end
     // of the paginated match list, below the seeded rows other specs open.
-    date_played: '2024-01-06T12:00',
+    date_played: datePlayed,
     location: '',
     match_type: 'casual',
     best_of: String(bestOf),
@@ -282,10 +282,10 @@ function matchForm(html, token, { bestOf, opponent }) {
 
 /** Post the real match form: E2E Player vs `opponent`, with the submit button
  *  `button`. Returns { pk, url } of the scoring page it leads to. */
-async function createMatchFor(page, button, segment, { bestOf, opponent }) {
+async function createMatchFor(page, button, segment, { bestOf, opponent, datePlayed }) {
   const { html, token } = await csrfFrom(page);
   const resp = await page.request.post('/pingpong/matches/add/', {
-    form: { ...matchForm(html, token, { bestOf, opponent }), [button]: '1' },
+    form: { ...matchForm(html, token, { bestOf, opponent, datePlayed }), [button]: '1' },
     maxRedirects: 0,
   });
   const location = resp.headers().location || '';
@@ -301,8 +301,8 @@ function createLiveMatch(page, { bestOf = 3, opponent = 'E2E Chaos' } = {}) {
 }
 
 /** A fresh match opened in the between-games recorder ("Start match"). */
-function createGamesMatch(page, { bestOf = 3, opponent = 'E2E Chaos' } = {}) {
-  return createMatchFor(page, 'start_games', 'games', { bestOf, opponent });
+function createGamesMatch(page, { bestOf = 3, opponent = 'E2E Chaos', datePlayed } = {}) {
+  return createMatchFor(page, 'start_games', 'games', { bestOf, opponent, datePlayed });
 }
 
 /** Move the rematch a spec just started from `sourcePk` to 2024, like the

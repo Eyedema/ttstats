@@ -33,6 +33,8 @@ module.exports = {
     // cannot see these unless the file is scanned, and a purged class fails
     // silently -- no error, just an unstyled input.
     './ttstats/pingpong/*.py',
+    // {% icon size="sm" %} is `w-4 h-4`, written only in icon_tags.py.
+    './ttstats/pingpong/templatetags/*.py',
   ],
   theme: {
     extend: {

@@ -33,17 +33,7 @@ of starting again above it.
             {{ match.scheduled_date|date:"D j M" }} · {{ match.scheduled_time|time:"H:i" }}{% if match.location %} · {{ match.location.name }}{% endif %}{% if match.partner %} · with {{ match.partner }}{% endif %}
           </span>
           {% if match.first_pct is not None %}
-          <span class="mt-2 block" data-win-chance data-rating-system="{{ rating_system }}">
-            <span class="flex h-1.5 gap-0.5" aria-hidden="true">
-              <span class="{{ match.first_player|hue }} hue-bar" style="width:{{ match.first_pct }}%"></span>
-              <span class="{{ match.other_player|hue }} hue-fill flex-1"></span>
-            </span>
-            <span class="mt-1 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-muted-foreground">
-              <span>{% if match.viewer_side %}{% if match.partner %}Your side{% else %}You{% endif %}{% else %}<span class="sr-only">First side</span>{% endif %} <span class="n text-bone">{{ match.first_pct }}%</span></span>
-              <span>chance to win</span>
-              <span><span class="sr-only">{% if match.viewer_side %}Them{% else %}Second side{% endif %}</span> <span class="n text-bone">{{ match.other_pct }}%</span></span>
-            </span>
-          </span>
+          {% include 'pingpong/_win_chance.html' with first=match.first_player other=match.other_player first_pct=match.first_pct other_pct=match.other_pct mine=match.viewer_side partner=match.partner %}
           {% endif %}
         </span>
       </a>

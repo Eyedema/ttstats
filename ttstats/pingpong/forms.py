@@ -1,9 +1,9 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
 
 from . import live_scoring
-from .models import Club, Game, Location, Match, Player, ScheduledMatch, Championship
+from .models import Club, ClubRole, Game, Location, Match, Player, ScheduledMatch, Championship
 
 # The set of legal match lengths. match_form.html used to hard-code these as
 # five hand-written <option> tags; they belong with the other match rules.
@@ -202,7 +202,25 @@ class GameForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = Game
         fields = ['game_number', 'team1_score', 'team2_score', 'duration_minutes']
-    
+        labels = {'duration_minutes': 'Minutes played'}
+        widgets = {
+            'team1_score': forms.NumberInput(
+                attrs={'inputmode': 'numeric', 'min': 0, 'max': 99, 'autofocus': True}
+            ),
+            'team2_score': forms.NumberInput(
+                attrs={'inputmode': 'numeric', 'min': 0, 'max': 99}
+            ),
+            'duration_minutes': forms.NumberInput(
+                attrs={'inputmode': 'numeric', 'min': 1, 'max': 300}
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # An empty box, not the model's 0: typing 11 beside it could make 110.
+        for name in ('team1_score', 'team2_score'):
+            self.fields[name].initial = None
+
     def clean(self):
         cleaned_data = super().clean()
         t1_score = cleaned_data.get('team1_score')
@@ -239,12 +257,24 @@ class GameForm(StyledFormMixin, forms.ModelForm):
         )
 
 
+class LoginForm(StyledFormMixin, AuthenticationForm):
+    """Django's login form with the app's control styling."""
+
+
 class PlayerRegistrationForm(StyledFormMixin, UserCreationForm):
     """User registration + player profile creation"""
     
-    email = forms.EmailField(required=True)
-    full_name = forms.CharField(max_length=100, label="Full Name")
-    nickname = forms.CharField(max_length=50, required=False)
+    email = forms.EmailField(
+        required=True, widget=forms.EmailInput(attrs={"autocomplete": "email"})
+    )
+    full_name = forms.CharField(
+        max_length=100, label="Full name",
+        widget=forms.TextInput(attrs={"autocomplete": "name"}),
+    )
+    nickname = forms.CharField(
+        max_length=50, required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "nickname"}),
+    )
     playing_style = forms.ChoiceField(
         choices=[
             ('normal', 'Normal'),
@@ -257,7 +287,17 @@ class PlayerRegistrationForm(StyledFormMixin, UserCreationForm):
     class Meta:
         model = User
         fields = ['username', 'email', 'password1', 'password2']
-    
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # "Enter the same password as before, for verification": the label says it.
+        self.fields['password2'].help_text = ''
+        # This Meta replaces UserCreationForm's, and with it the field class
+        # that sets these. Without them iOS capitalises the first letter.
+        self.fields['username'].widget.attrs.update(
+            {'autocomplete': 'username', 'autocapitalize': 'none'}
+        )
+
     def save(self, commit=True):
         user: User = super().save(commit=False)
         user.email = self.cleaned_data['email']
@@ -279,32 +319,19 @@ class ScheduledMatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
 
     scoped_choice_fields = ("player1", "player2", "location")
 
-    player1 = forms.ModelChoiceField(
-    queryset=Player.objects.all(),
-    required=True,
-    widget=forms.Select()
-    )
-    player2 = forms.ModelChoiceField(
-        queryset=Player.objects.all(),
-        required=True,
-        widget=forms.Select()
-    )
+    player1 = _player_field(required=True)
+    player2 = _player_field(required=True)
 
     class Meta:
         model = ScheduledMatch
         fields = ['scheduled_date', 'scheduled_time', 'location', 'notes']
+        labels = {'scheduled_date': 'Date', 'scheduled_time': 'Time'}
+        help_texts = {'scheduled_date': '', 'scheduled_time': ''}
         widgets = {
-            'scheduled_date': forms.DateInput(attrs={
-                'type': 'date'
-            }),
-            'scheduled_time': forms.TimeInput(attrs={
-                'type': 'time'
-            }),
+            'scheduled_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'scheduled_time': forms.TimeInput(attrs={'type': 'time'}, format='%H:%M'),
             'location': forms.Select(),
-            'notes': forms.Textarea(attrs={
-                'rows': 3,
-                'placeholder': 'Any additional notes about the scheduled match...'
-            })
+            'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
     def clean(self):
@@ -316,14 +343,16 @@ class ScheduledMatchForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
 
         # Ensure players are different
         if player1 and player2 and player1 == player2:
-            raise forms.ValidationError("Player 1 and Player 2 must be different!")
+            self.add_error("player2", "Player 1 and Player 2 must be different!")
 
         # Ensure date is in the future
         if scheduled_date:
             from django.utils import timezone
             today = timezone.now().date()
             if scheduled_date < today:
-                raise forms.ValidationError("Scheduled date must be today or in the future!")
+                self.add_error(
+                    "scheduled_date", "Scheduled date must be today or in the future!"
+                )
 
         return cleaned_data
 
@@ -333,7 +362,7 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
 
     scoped_choice_fields = ("player1", "player2", "player3", "player4", "location")
 
-    best_of = _best_of_field()
+    best_of = _best_of_field(help_text="")
     player1 = _player_field(required=True)
     player2 = _player_field(required=True)
     player3 = _player_field(required=False)
@@ -347,16 +376,9 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
             'match_type': 'Match Type',
             'best_of': 'Best Of',
         }
-        help_texts = {
-            'date_played': 'When the match was played',
-            'match_type': 'Type of match',
-            'best_of': 'Number of games to play',
-            'location': 'Where the match took place',
-            'notes': 'Additional observations or comments',
-        }
         widgets = {
             'is_double': forms.Select(
-                choices=[(False, 'Single'), (True, 'Double')],
+                choices=[(False, 'Singles'), (True, 'Doubles')],
             ),
             # format= matters: without it Django renders the datetime in a
             # shape <input type="datetime-local"> refuses, and the field comes
@@ -422,7 +444,6 @@ class MatchConvertForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
             if user and not user.is_staff:
                 for field_name in ['player1', 'player2', 'player3', 'player4', 'is_double']:
                     self.fields[field_name].disabled = True
-                    self.fields[field_name].help_text = "Players are locked based on the scheduled match"
 
     def clean(self):
         """Validate player uniqueness and singles/doubles requirements"""
@@ -459,8 +480,8 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
     private_participants = forms.ModelMultipleChoiceField(
         queryset=Player.objects.none(),  # Will be set in __init__
         required=False,
-        widget=forms.CheckboxSelectMultiple,
-        help_text="Select players to enter into this private championship"
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "h-5 w-5 flex-none"}),
+        help_text="At least two. Pick yourself too if you are playing.",
     )
 
     class Meta:
@@ -481,15 +502,16 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             }),
             'description': forms.Textarea(attrs={
                 'rows': 4,
-                'placeholder': 'Championship rules, format, prizes, etc.'
+                'placeholder': 'Rules, prizes, etc.'
             }),
             'championship_type': forms.Select(),
             'is_public': forms.CheckboxInput(attrs={
-                'class': 'h-4 w-4 rounded border-input'
+                'class': 'mt-0.5 h-5 w-5 flex-none'
             }),
             'max_participants': forms.NumberInput(attrs={
                 'min': 2,
-                'max': 100
+                'max': 100,
+                'inputmode': 'numeric'
             }),
             'start_date': forms.DateInput(attrs={
                 'type': 'date'
@@ -498,6 +520,16 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
                 'type': 'date'
             }),
             'location': forms.Select()
+        }
+        # The model's help texts repeat the labels.
+        help_texts = {
+            'name': '',
+            'description': '',
+            'championship_type': '',
+            'max_participants': 'Players, or teams in doubles',
+            'start_date': '',
+            'registration_deadline': 'Required, and before the start date',
+            'location': '',
         }
 
     def __init__(self, *args, **kwargs):
@@ -518,7 +550,8 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
         else:
             self.fields['private_participants'].queryset = Player.objects.none()
             self.fields['private_participants'].help_text = (
-                "Doubles entries are created when players register with a partner"
+                "In doubles, players enter themselves with a partner, "
+                "so the cup has to be open to the club."
             )
 
         # Make registration_deadline required only for public championships
@@ -526,6 +559,7 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             self.fields['registration_deadline'].required = False
 
     def clean(self):
+        """Each rule names the field its message belongs beside (KAN-184)."""
         cleaned_data = super().clean()
         is_public = cleaned_data.get('is_public')
         registration_deadline = cleaned_data.get('registration_deadline')
@@ -536,14 +570,14 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
         # Validate registration deadline for public championships
         if is_public and not registration_deadline:
             raise forms.ValidationError(
-                "Registration deadline is required for public championships"
+                {"registration_deadline": "Registration deadline is required for public championships"}
             )
 
         # Validate dates
         if registration_deadline and start_date:
             if registration_deadline >= start_date:
                 raise forms.ValidationError(
-                    "Registration deadline must be before championship start date"
+                    {"registration_deadline": "Registration deadline must be before championship start date"}
                 )
 
         # Validate start date is in the future
@@ -551,18 +585,18 @@ class ChampionshipCreateForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
             from django.utils import timezone
             if start_date < timezone.now().date():
                 raise forms.ValidationError(
-                    "Championship start date must be in the future"
+                    {"start_date": "Championship start date must be in the future"}
                 )
 
         # Validate private championship has participants
         if not is_public:
             if not private_participants or private_participants.count() < 2:
                 raise forms.ValidationError(
-                    "Private championships must have at least 2 participants"
+                    {"private_participants": "Private championships must have at least 2 participants"}
                 )
             if private_participants.count() > max_participants:
                 raise forms.ValidationError(
-                    f"Number of participants ({private_participants.count()}) exceeds maximum ({max_participants})"
+                    {"max_participants": f"Number of participants ({private_participants.count()}) exceeds maximum ({max_participants})"}
                 )
 
         return cleaned_data
@@ -583,6 +617,20 @@ class ChampionshipEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm)
             }),
             'location': forms.Select(),
             'status': forms.Select()
+        }
+        help_texts = {'name': '', 'description': '', 'location': ''}
+
+
+class PlayerForm(StyledFormMixin, forms.ModelForm):
+    """Add a player, or edit one."""
+
+    class Meta:
+        model = Player
+        fields = ["name", "nickname", "playing_style", "notes"]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 4})}
+        help_texts = {
+            "nickname": "Shown instead of the name",
+            "notes": "Strengths, weaknesses, etc. Shown on the player's page.",
         }
 
 
@@ -654,13 +702,11 @@ class ScheduledMatchEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelFor
     class Meta:
         model = ScheduledMatch
         fields = ['scheduled_date', 'scheduled_time', 'location']
+        labels = {'scheduled_date': 'Date', 'scheduled_time': 'Time'}
+        help_texts = {'scheduled_date': '', 'scheduled_time': ''}
         widgets = {
-            'scheduled_date': forms.DateInput(
-                attrs={'type': 'date'}
-            ),
-            'scheduled_time': forms.TimeInput(
-                attrs={'type': 'time'}
-            ),
+            'scheduled_date': forms.DateInput(attrs={'type': 'date'}, format='%Y-%m-%d'),
+            'scheduled_time': forms.TimeInput(attrs={'type': 'time'}, format='%H:%M'),
             'location': forms.Select()
         }
 
@@ -683,6 +729,15 @@ class ClubSettingsForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
         }
+
+
+class ClubRoleForm(StyledFormMixin, forms.Form):
+    """One member's role, drawn once per row of the club settings.
+
+    For rendering: `ClubMemberRoleView` reads and checks the posted value.
+    """
+
+    role = forms.ChoiceField(choices=ClubRole.choices)
 
 
 class ClubInviteForm(StyledFormMixin, forms.Form):

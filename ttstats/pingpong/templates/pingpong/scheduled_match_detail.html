@@ -1,197 +1,91 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
+{% load icon_tags player_tags %}
 
-{% block title %}{{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }} - Scheduled Match{% endblock %}
+{% block title %}{{ scheduled_match.cached_side1_label }} vs {{ scheduled_match.cached_side2_label }} - TTStats{% endblock %}
 {% block nav_title %}Fixture{% endblock %}
 
+{% comment %}
+A match still to play: who, when, where, each side's chance, one red button.
+
+The viewer's side comes first, as on the calendar, and in the same order in
+the chance bar. Once the match is played, the page only says so and leads to it.
+Dates, never "tomorrow": a copy opened a day later must not move the match.
+{% endcomment %}
+
 {% block content %}
-<div class="max-w-4xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% url 'pingpong:calendar' %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline min-h-[44px]">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Calendar
-        </a>
+<div class="mx-auto max-w-3xl">
+  <a href="{% url 'pingpong:calendar' %}" class="mb-3 inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" %}
+    Calendar
+  </a>
+
+  <section class="space-y-4">
+    <div data-sides>
+      {% for player in first_side.players %}
+      <div class="flex min-h-[44px] items-center gap-3">
+        {% include 'pingpong/_player_tile.html' with player=player only %}
+        <p class="min-w-0 break-words">
+          {% player_link player css="inline-flex min-h-[44px] items-center text-heading" %}{% if player and player == viewer %} <span class="text-xs text-muted-foreground">You</span>{% endif %}
+        </p>
+      </div>
+      {% endfor %}
+      <p class="label-cap py-1">vs</p>
+      {% for player in other_side.players %}
+      <div class="flex min-h-[44px] items-center gap-3">
+        {% include 'pingpong/_player_tile.html' with player=player only %}
+        <p class="min-w-0 break-words">{% player_link player css="inline-flex min-h-[44px] items-center text-heading" %}</p>
+      </div>
+      {% endfor %}
     </div>
 
-    <!-- Match Header -->
-    <div class="rounded-lg border bg-gradient-to-r from-primary to-primary/90 text-primary-foreground overflow-hidden">
-        <div class="p-6">
-            <div class="flex flex-col gap-4">
-                <div>
-                    <p class="text-sm opacity-80 mb-2">
-                        Scheduled for {{ scheduled_match.scheduled_date|date:"F d, Y" }} at {{ scheduled_match.scheduled_time|date:"H:i" }}
-                        {% if scheduled_match.location %} • {{ scheduled_match.location }}{% endif %}
-                    </p>
-                    <h1 class="text-3xl font-bold mb-2">
-                        {{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }}
-                    </h1>
-                    {% if scheduled_match.is_double %}
-                    <p class="text-sm opacity-70 mb-3">
-                        {% for p in scheduled_match.side1_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %}
-                        vs
-                        {% for p in scheduled_match.side2_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %}
-                    </p>
-                    {% endif %}
-
-                    <!-- Status Badge -->
-                    <div class="flex gap-2 flex-wrap">
-                        {% if not is_converted %}
-                        <span class="inline-flex items-center rounded-md bg-primary/20 border border-primary/40 px-3 py-1 text-sm font-medium">
-                            {% icon "calendar" css="w-4 h-4 mr-1.5" %}
-                            Not Yet Played
-                        </span>
-                        {% elif not is_fully_confirmed %}
-                        <span class="inline-flex items-center rounded-md bg-warning/20 border border-warning/40 px-3 py-1 text-sm font-medium">
-                            {% icon "clock" css="w-4 h-4 mr-1.5" %}
-                            Played - Awaiting Confirmation
-                        </span>
-                        {% else %}
-                        <span class="inline-flex items-center rounded-md bg-success/20 border border-success/40 px-3 py-1 text-sm font-medium">
-                            {% icon "circle-check" css="w-4 h-4 mr-1.5" %}
-                            Completed & Confirmed
-                        </span>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- Action Buttons -->
-                <div class="flex flex-col sm:flex-row gap-2">
-                    {% if can_convert and not is_fully_confirmed %}
-                        {% if not is_converted %}
-                        <a href="{% url 'pingpong:scheduled_match_convert' scheduled_match.pk %}" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md bg-card text-primary px-4 py-2.5 text-sm font-medium hover:bg-card/90 transition-colors min-h-[44px]">
-                            {% icon "play" css="w-4 h-4" %}
-                            Record Results
-                        </a>
-                        {% endif %}
-                    {% endif %}
-
-                    {% if is_converted %}
-                    <a href="{% url 'pingpong:match_detail' scheduled_match.match.pk %}" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
-                        {% icon "external-link" css="w-4 h-4" %}
-                        View Match
-                    </a>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
+    <div class="border-t-2 border-court-line pt-4">
+      <h2 class="text-title">{{ scheduled_match.scheduled_date|date:"D j M Y" }}, {{ scheduled_match.scheduled_time|time:"H:i" }}</h2>
+      {% if scheduled_match.location %}
+      <p class="mt-1 flex items-center gap-2 text-sm font-semibold">
+        {% icon "map-pin" size="sm" css="flex-none text-muted-foreground" %}
+        <span class="min-w-0 break-words">{{ scheduled_match.location.name }}</span>
+      </p>
+      {% endif %}
+      {% if scheduled_match.championship %}
+      <a href="{% url 'pingpong:championship_detail' scheduled_match.championship.pk %}" class="flex min-h-[44px] items-center gap-2 text-sm font-semibold">
+        {% icon "trophy" size="sm" css="flex-none text-muted-foreground" %}
+        <span class="min-w-0 break-words">{{ scheduled_match.championship.name }}{% if scheduled_match.round_number %} · Round {{ scheduled_match.round_number }}{% endif %}</span>
+      </a>
+      {% endif %}
     </div>
 
-    <!-- Match Details Card -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-6 space-y-4">
-            <h2 class="text-xl font-semibold">Match Details</h2>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <dt class="text-sm font-medium text-muted-foreground mb-1">Date & Time</dt>
-                    <dd class="text-sm">{{ scheduled_match.scheduled_date|date:"F d, Y" }} at {{ scheduled_match.scheduled_time|date:"H:i" }}</dd>
-                </div>
-
-                {% if scheduled_match.location %}
-                <div>
-                    <dt class="text-sm font-medium text-muted-foreground mb-1">Location</dt>
-                    <dd class="text-sm">{{ scheduled_match.location }}</dd>
-                </div>
-                {% endif %}
-
-                <div>
-                    <dt class="text-sm font-medium text-muted-foreground mb-1">Match Type</dt>
-                    <dd class="text-sm">{% if scheduled_match.is_double %}Doubles{% else %}Singles{% endif %}</dd>
-                </div>
-
-                {% if scheduled_match.created_by %}
-                <div>
-                    <dt class="text-sm font-medium text-muted-foreground mb-1">Created By</dt>
-                    <dd class="text-sm">{{ scheduled_match.created_by }}</dd>
-                </div>
-                {% endif %}
-            </div>
-
-            {% if scheduled_match.notes %}
-            <div>
-                <dt class="text-sm font-medium text-muted-foreground mb-1">Notes</dt>
-                <dd class="text-sm whitespace-pre-wrap">{{ scheduled_match.notes }}</dd>
-            </div>
-            {% endif %}
-
-            <!-- Players -->
-            <div>
-                <dt class="text-sm font-medium text-muted-foreground mb-2">Players</dt>
-                <div class="flex flex-col sm:flex-row gap-4">
-                    <div class="flex-1 p-4 rounded-md border bg-muted/20">
-                        <p class="text-sm font-medium mb-2">{{ scheduled_match.side1_label }}</p>
-                        <ul class="space-y-1">
-                            {% for player in scheduled_match.side1_players %}
-                            <li class="text-sm">
-                                <a href="{% url 'pingpong:player_detail' player.pk %}" class="hover:underline">{{ player.name }}</a>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                    <div class="flex items-center justify-center text-muted-foreground">
-                        <span class="text-lg font-bold">vs</span>
-                    </div>
-                    <div class="flex-1 p-4 rounded-md border bg-muted/20">
-                        <p class="text-sm font-medium mb-2">{{ scheduled_match.side2_label }}</p>
-                        <ul class="space-y-1">
-                            {% for player in scheduled_match.side2_players %}
-                            <li class="text-sm">
-                                <a href="{% url 'pingpong:player_detail' player.pk %}" class="hover:underline">{{ player.name }}</a>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Win Probability -->
-    {% if team1_win_pct is not None and not is_converted %}
-    <div class="rounded-lg border bg-card p-4 md:p-6" data-win-chance data-rating-system="{{ rating_system }}">
-        <h3 class="text-sm font-medium text-muted-foreground mb-3">Win Probability</h3>
-        <div class="flex justify-between text-sm font-medium mb-1.5">
-            <span>{{ scheduled_match.side1_label }} {{ team1_win_pct }}%</span>
-            <span>{{ team2_win_pct }}% {{ scheduled_match.side2_label }}</span>
-        </div>
-        <div class="flex h-2.5 rounded-full overflow-hidden">
-            <div class="bg-primary transition-all" style="width: {{ team1_win_pct }}%"></div>
-            <div class="bg-destructive transition-all" style="width: {{ team2_win_pct }}%"></div>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Info Card -->
     {% if not is_converted %}
-    <div class="rounded-lg border border-primary/40 bg-primary/10 dark:border-primary/40 dark:bg-primary/10">
-        <div class="p-4">
-            <div class="flex gap-3">
-                {% icon "info" css="w-5 h-5 text-primary dark:text-primary flex-shrink-0 mt-0.5" %}
-                <div class="flex-1">
-                    <h3 class="text-sm font-medium text-foreground dark:text-foreground mb-1">Ready to Play?</h3>
-                    <p class="text-sm text-foreground dark:text-muted-foreground">
-                        When you're ready to record the match results, click "Record Results" above. You'll be able to fill in the match details and add game scores.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </div>
-    {% elif not is_fully_confirmed %}
-    <div class="rounded-lg border border-warning/40 bg-warning/10 dark:border-warning/40 dark:bg-warning/10">
-        <div class="p-4">
-            <div class="flex gap-3">
-                {% icon "triangle-alert" css="w-5 h-5 text-warning dark:text-warning flex-shrink-0 mt-0.5" %}
-                <div class="flex-1">
-                    <h3 class="text-sm font-medium text-warning dark:text-warning mb-1">Awaiting Confirmation</h3>
-                    <p class="text-sm text-warning dark:text-warning">
-                        The match has been played and results recorded. Both players need to confirm the match results before it's finalized.
-                    </p>
-                </div>
-            </div>
-        </div>
-    </div>
+    {% if first_side.pct is not None %}
+    {% include 'pingpong/_win_chance.html' with first=first_side.players.0 other=other_side.players.0 first_pct=first_side.pct other_pct=other_side.pct mine=viewer_plays partner=first_side.players.1 %}
     {% endif %}
+    {% if can_convert %}
+    <a href="{% url 'pingpong:scheduled_match_convert' scheduled_match.pk %}" class="btn-paddle w-full bg-paddle-600">
+      {% icon "clipboard-list" size="sm" css="flex-none" %}
+      Record the result
+    </a>
+    {% endif %}
+    {% else %}
+    {% if is_fully_confirmed %}
+    <p class="flex items-center gap-1.5 text-[14px] font-extrabold text-confirmed">
+      {% icon "check" size="sm" css="flex-none" %}
+      Agreed by both sides.
+    </p>
+    {% else %}
+    <p class="text-[14px] font-extrabold">Recorded. Waiting for both sides to agree.</p>
+    {% endif %}
+    <a href="{% url 'pingpong:match_detail' scheduled_match.match.pk %}" class="btn-paddle w-full bg-paddle-600">See the match</a>
+    {% endif %}
+  </section>
+
+  {% if scheduled_match.notes %}
+  <section class="pt-6">
+    {% include 'pingpong/_section.html' with title="Notes" only %}
+    <p class="whitespace-pre-wrap break-words text-body text-muted-foreground">{{ scheduled_match.notes }}</p>
+  </section>
+  {% endif %}
+
+  {% if scheduled_match.created_by %}
+  <p class="pt-6 text-xs text-muted-foreground">Scheduled by {{ scheduled_match.created_by }}</p>
+  {% endif %}
 </div>
 {% endblock %}

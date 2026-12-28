@@ -20,7 +20,11 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CSS = ROOT / "ttstats/pingpong/static/pingpong/css/app.css"
 TEMPLATES = ROOT / "ttstats/pingpong/templates"
-FORMS = ROOT / "ttstats/pingpong/forms.py"
+# Python that writes class names: widget attrs, and tags such as {% icon %}.
+PYTHON = [
+    ROOT / "ttstats/pingpong/forms.py",
+    *sorted((ROOT / "ttstats/pingpong/templatetags").glob("*.py")),
+]
 
 # class="..." and class='...' in templates, plus the Python widget class strings.
 # The negative lookbehind skips Alpine's `:class` / `x-bind:class`, whose value
@@ -69,8 +73,7 @@ IGNORE_EXACT = {
 def used_classes() -> set[str]:
     found: set[str] = set()
     sources = list(TEMPLATES.rglob("*.html"))
-    if FORMS.exists():
-        sources.append(FORMS)
+    sources += PYTHON
     for path in sources:
         text = path.read_text(encoding="utf-8", errors="replace")
         # Strip Django tags from the whole file *before* looking for class
@@ -84,10 +87,10 @@ def used_classes() -> set[str]:
         for match in ALPINE_CLASS.finditer(text):
             for literal in ALPINE_LITERAL.findall(match.group(1)):
                 found.update(literal.split())
-        # forms.py builds bare class strings rather than class="..." attrs.
+        # Python builds bare class strings rather than class="..." attrs.
         # Parse it instead of scanning lines -- a line-based reader picks up
         # dict keys like `'class': INPUT_CSS` as though they were classes.
-        if path == FORMS:
+        if path in PYTHON:
             found.update(_class_strings_in_python(text))
     return found
 

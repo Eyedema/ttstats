@@ -21,10 +21,42 @@ overlay marker -- so on a phone the action is under your thumb rather than
 above four screens of game rows. It only renders when there is something for
 *this* viewer to do; every other state (already confirmed, not a participant,
 no winner yet) is stated in words instead.
+
+The finish (KAN-182): a player who has just finished this match sees the result
+land, once per device. What is rendered here is always the final state;
+`_match_finish_start.html` decides and adds one class, the animations below end
+by themselves, and `_match_finish_count.html` counts the winner's rating.
 {% endcomment %}
 
+{% block extra_css %}
+{% if finish %}
+<style>
+  /* Here and not in app.css: only this page uses it, and only for two hours.
+     `backwards` alone, so when an animation ends nothing of it is left. */
+  @media (prefers-reduced-motion: no-preference) {
+    .is-finishing :is([data-fx], [data-rating-delta], [data-unlock]) { animation: 320ms cubic-bezier(.2, .8, .2, 1) backwards; }
+    [data-finish=win].is-finishing [data-fx=score] { animation-name: fx-land; animation-duration: 420ms; animation-delay: 200ms; }
+    [data-finish=win].is-finishing [data-fx=bar] { animation-name: fx-grow; animation-delay: 480ms; transform-origin: bottom; }
+    [data-finish=win].is-finishing [data-fx=winner] { animation-name: fx-rise; animation-delay: 560ms; }
+    [data-finish=win].is-finishing :is([data-fx=rating], [data-rating-delta]) { animation-name: fx-fade; animation-duration: 200ms; animation-delay: 650ms; }
+    [data-finish=win].is-finishing [data-unlock] { animation-name: fx-rise; animation-duration: 280ms; animation-delay: 1220ms; }
+    [data-finish=win].is-finishing [data-unlock]:nth-child(1) { animation-delay: 920ms; }
+    [data-finish=win].is-finishing [data-unlock]:nth-child(2) { animation-delay: 1070ms; }
+    /* A loss is two quiet fades: the score, then the rating. */
+    [data-finish=loss].is-finishing [data-fx=score] { animation-name: fx-fade; animation-delay: 200ms; }
+    [data-finish=loss].is-finishing :is([data-fx=rating], [data-rating-delta]) { animation-name: fx-fade; animation-delay: 400ms; }
+  }
+  @keyframes fx-land { from { opacity: 0; transform: scale(1.3); } }
+  @keyframes fx-grow { from { transform: scaleY(0); } }
+  @keyframes fx-rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes fx-fade { from { opacity: 0; } }
+</style>
+{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="mx-auto max-w-3xl {% if viewer_can_confirm %}pb-24{% endif %}">
+<div class="mx-auto max-w-3xl {% if viewer_can_confirm %}pb-24{% endif %}"{% if finish %} data-finish="{{ finish }}" data-match="{{ match.pk }}"{% endif %}>
+  {% if finish %}{% include 'pingpong/_match_finish_start.html' %}{% endif %}
 
   <a href="{% url 'pingpong:match_list' %}" class="mb-3 inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
     {% icon "arrow-left" size="sm" %}
@@ -41,20 +73,20 @@ no winner yet) is stated in words instead.
       <span>· {{ match.get_match_type_display|lower }}</span>
       <span>· best of {{ match.best_of }}</span>
       {% if match.championship %}
-      <a href="{% url 'pingpong:championship_detail' match.championship.pk %}" class="text-ball">· {{ match.championship.name }}</a>
+      <a href="{% url 'pingpong:championship_detail' match.championship.pk %}" class="text-bone">· {{ match.championship.name }}</a>
       {% endif %}
       {% if match.winner_side and not match.is_confirmed %}
-      <span class="ml-auto text-[10px] font-extrabold uppercase tracking-[0.12em] text-ball">unconfirmed</span>
+      <span class="ml-auto text-[10px] font-extrabold uppercase tracking-[0.12em] text-muted-foreground">unconfirmed</span>
       {% endif %}
     </p>
 
     <div class="mb-3 flex items-stretch">
       {# Side one: bar on the left, text left-aligned. #}
       <div class="flex min-w-0 flex-1 items-center gap-2.5">
-        <span class="{{ match.side1_players.0|hue }} hue-bar w-1.5 h-12"></span>
+        <span class="{{ match.side1_players.0|hue }} hue-bar w-1.5 h-12"{% if match.winner_side == 1 %} data-fx="bar"{% endif %}></span>
         <span class="min-w-0">
           {% player_link match.side1_players.0 css="block truncate text-heading" label=match.side1_label %}
-          {% if match.winner_side == 1 %}<span class="{{ match.side1_players.0|hue }} hue-text block text-[10px] font-extrabold uppercase tracking-[0.12em]">WINNER</span>{% endif %}
+          {% if match.winner_side == 1 %}<span class="{{ match.side1_players.0|hue }} hue-text block text-[10px] font-extrabold uppercase tracking-[0.12em]" data-fx="winner">WINNER</span>{% endif %}
           {% if side1_player_deltas %}
           {% for p, player_delta in side1_player_deltas %}
           <span class="block truncate text-[11.5px] font-semibold text-muted-foreground" data-player-delta>{{ p.name }}</span>
@@ -66,7 +98,7 @@ no winner yet) is stated in words instead.
         </span>
       </div>
 
-      <div class="flex flex-none items-center gap-3 px-2">
+      <div class="flex flex-none items-center gap-3 px-2" data-fx="score">
         <span class="n text-score {% if match.winner_side == 2 %}text-muted-foreground{% endif %}">{{ match.team1_score }}</span>
         <span class="text-[20px] font-extrabold text-muted-foreground">–</span>
         <span class="n text-score {% if match.winner_side == 1 %}text-muted-foreground{% endif %}">{{ match.team2_score }}</span>
@@ -76,7 +108,7 @@ no winner yet) is stated in words instead.
       <div class="flex min-w-0 flex-1 items-center justify-end gap-2.5 text-right">
         <span class="min-w-0">
           {% player_link match.side2_players.0 css="block truncate text-heading" label=match.side2_label %}
-          {% if match.winner_side == 2 %}<span class="{{ match.side2_players.0|hue }} hue-text block text-[10px] font-extrabold uppercase tracking-[0.12em]">WINNER</span>{% endif %}
+          {% if match.winner_side == 2 %}<span class="{{ match.side2_players.0|hue }} hue-text block text-[10px] font-extrabold uppercase tracking-[0.12em]" data-fx="winner">WINNER</span>{% endif %}
           {% if side2_player_deltas %}
           {% for p, player_delta in side2_player_deltas %}
           <span class="block truncate text-[11.5px] font-semibold text-muted-foreground" data-player-delta>{{ p.name }}</span>
@@ -86,13 +118,25 @@ no winner yet) is stated in words instead.
           {% include 'pingpong/_rating_delta.html' with delta=side2_delta pending=delta_is_pending %}
           {% endif %}
         </span>
-        <span class="{{ match.side2_players.0|hue }} hue-bar w-1.5 h-12"></span>
+        <span class="{{ match.side2_players.0|hue }} hue-bar w-1.5 h-12"{% if match.winner_side == 2 %} data-fx="bar"{% endif %}></span>
       </div>
     </div>
 
     {% if scope_label %}
     {# Which rating the figures above move (KAN-48). #}
     <p class="label-cap mb-3" data-rating-scope>Rating: {{ scope_label }}</p>
+    {% endif %}
+
+    {% if viewer_rating %}
+    {# Your own rating across this match, read out once: only the drawn number counts. #}
+    <p class="mb-3 flex items-baseline justify-between gap-3 text-[14px] font-extrabold" data-viewer-rating data-rating-system="{{ rating_system }}">
+      <span>Your rating{% if viewer_rating.pending %} if agreed{% endif %}</span>
+      <span class="flex items-baseline gap-2" data-fx="rating">
+        <span class="text-[12px] font-semibold text-muted-foreground">from {{ viewer_rating.old }}<span class="sr-only"> to</span></span>
+        <span class="n text-[24px] leading-tight"><span class="sr-only">{{ viewer_rating.new }}</span><span aria-hidden="true" data-rating-count data-from="{{ viewer_rating.old }}">{{ viewer_rating.new }}</span></span>
+      </span>
+    </p>
+    {% if finish == "win" %}{% include 'pingpong/_match_finish_count.html' %}{% endif %}
     {% endif %}
 
     {% if match.is_double %}
@@ -119,23 +163,20 @@ no winner yet) is stated in words instead.
         {% icon "check" size="sm" %} Agreed by both sides.
       </p>
       <p class="mt-0.5 text-[12px] font-semibold leading-relaxed text-muted-foreground">
-        Ratings have been updated. {% if team1_win_pct %}The winner was a {% if match.winner_side == 1 %}{{ team1_win_pct }}{% else %}{{ team2_win_pct }}{% endif %}% favourite going in.{% endif %}
+        Ratings have been updated. {{ favourite_sentence }}
       </p>
       {% elif viewer_can_confirm %}
       <p class="text-[14px] font-extrabold leading-snug">
         {{ match.winner_label }} says they won it. Your call.
       </p>
       <p class="mt-0.5 text-[12px] font-semibold leading-relaxed text-muted-foreground">
-        Ratings only move once you both agree.
-        {% if team1_win_pct %}
-          The winner was a {% if match.winner_side == 1 %}{{ team1_win_pct }}{% else %}{{ team2_win_pct }}{% endif %}% favourite, so they will be telling people about it either way.
-        {% endif %}
+        Ratings only move once you both agree. {{ favourite_sentence }}
       </p>
       {% else %}
       <p class="text-[14px] font-extrabold leading-snug">Waiting on the other side.</p>
       <p class="mt-0.5 text-[12px] font-semibold leading-relaxed text-muted-foreground">
         {% if viewer_has_confirmed %}You have agreed to this.{% endif %}
-        Ratings land when everybody has.
+        Ratings land when everybody has. {{ favourite_sentence }}
       </p>
       {% endif %}
     </div>

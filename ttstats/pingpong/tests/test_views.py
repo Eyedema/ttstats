@@ -664,8 +664,8 @@ class TestTemplatesRenderParticipantNames:
             reverse("pingpong:scheduled_match_detail", args=[sm.pk])
         ).content.decode()
 
-        # Rendered as "<title> vs  - Scheduled Match</title>" before the fix.
-        assert "<title>Aurelio Home vs Bartholomew Away - Scheduled Match</title>" in body
+        # Rendered as "<title> vs  - ..." before the fix.
+        assert "<title>Aurelio Home vs Bartholomew Away - TTStats</title>" in body
         assert "<title> vs " not in body
 
     def test_scheduled_match_convert_title_names_both_sides(self):
@@ -684,7 +684,7 @@ class TestTemplatesRenderParticipantNames:
         ).content.decode()
 
         assert (
-            "<title>Record Match Results - Aurelio Home vs Bartholomew Away</title>"
+            "<title>Record the result: Aurelio Home vs Bartholomew Away - TTStats</title>"
             in body
         )
 
@@ -741,8 +741,7 @@ class TestMatchFormRepopulatesOnError:
 
     def test_locking_a_control_keeps_its_shared_styling(self):
         """`widget.attrs.update({"class": ...})` replaces the attribute and
-        drops `field-input`; append_widget_class must not. (The new-match form
-        no longer shows a locked player1 -- KAN-178; the schedule form does.)
+        drops `field-input`; append_widget_class must not.
         """
         from pingpong.forms import ScheduledMatchForm
         from pingpong.views import append_widget_class

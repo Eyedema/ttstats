@@ -1,287 +1,110 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
 {% load icon_tags %}
 
-{% block title %}{% if object %}Edit Championship{% else %}Create Championship{% endif %} - Table Tennis Tracker{% endblock %}
-{% block nav_title %}New cup{% endblock %}
+{% block title %}{% if object %}Edit cup{% else %}New cup{% endif %} - TTStats{% endblock %}
+{% block nav_title %}{% if object %}Edit cup{% else %}New cup{% endif %}{% endblock %}
+
+{% comment %}
+New cup, and editing one (KAN-184).
+
+What a cup cannot do without comes first; the place and a description are
+folded. Only optional fields may go in there: a browser cannot focus a required
+field inside closed <details>, so it would refuse the save and show nothing.
+The section is rendered open when it holds an error or something typed.
+
+An open cup has a registration deadline and a private one has players picked
+here. The rule below shows one or the other from the checkbox itself, so there
+is no script to fail. A browser without :has() shows both, and the server
+ignores the players of an open cup. A part with an error drops its `data-when`,
+so it is on screen whatever the checkbox says.
+{% endcomment %}
+
+{% block extra_css %}
+<style>
+    form:has(#id_is_public:checked) [data-when="private"],
+    form:has(#id_is_public:not(:checked)) [data-when="public"] { display: none; }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="max-w-3xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% if object %}{% url 'pingpong:championship_detail' object.pk %}{% else %}{% url 'pingpong:championship_list' %}{% endif %}"
-           class="inline-flex items-center gap-2 text-sm font-medium hover:underline min-h-[44px]">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to {% if object %}Championship{% else %}Championships{% endif %}
-        </a>
+<div class="mx-auto max-w-3xl space-y-4">
+  {% if object %}
+  {% url 'pingpong:championship_detail' object.pk as back_url %}
+  <a href="{{ back_url }}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" %}
+    Cup
+  </a>
+  {% else %}
+  {% url 'pingpong:championship_list' as back_url %}
+  {% endif %}
+
+  <form method="post" class="space-y-4">
+    {% csrf_token %}
+    {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
+
+    {% include 'pingpong/_field.html' with field=form.name %}
+
+    {% if object %}
+    {% include 'pingpong/_field.html' with field=form.status %}
+    {% include 'pingpong/_field.html' with field=form.location badge="Optional" %}
+    {% include 'pingpong/_field.html' with field=form.description badge="Optional" %}
+    {% else %}
+    <div class="grid grid-cols-2 gap-4">
+      {# The picker depends on the format: the select's change bubbles to here. #}
+      <div hx-get="{% url 'pingpong:championship_participants_fragment' %}"
+           hx-trigger="change"
+           hx-target="#private-participants-section"
+           hx-swap="outerHTML"
+           hx-include="#id_championship_type">
+        {% include 'pingpong/_field.html' with field=form.championship_type label="Format" %}
+      </div>
+      {% include 'pingpong/_field.html' with field=form.max_participants label="Maximum entries" %}
     </div>
 
-    <!-- Form Card -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-4 md:p-6">
-            <!-- Header -->
-            <div class="flex items-center gap-4 mb-6 pb-6 border-b">
-                <div class="w-12 h-12 md:w-14 md:h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0">
-                    {% if object %}
-                    {% icon "pencil" css="w-5 h-5 md:w-6 md:h-6" %}
-                    {% else %}
-                    {% icon "trophy" css="w-5 h-5 md:w-6 md:h-6" %}
-                    {% endif %}
-                </div>
-                <div>
-                    <h2 class="text-xl md:text-2xl font-bold">
-                        {% if object %}Edit Championship{% else %}Create Championship{% endif %}
-                    </h2>
-                    <p class="text-xs md:text-sm text-muted-foreground">
-                        {% if object %}Update championship details{% else %}Set up a new championship{% endif %}
-                    </p>
-                </div>
-            </div>
-
-            <!-- Display form errors if any -->
-            {% if form.non_field_errors %}
-            <div class="rounded-lg border border-destructive bg-destructive/10 p-4 mb-6">
-                <div class="flex items-start gap-3">
-                    {% icon "circle-alert" css="w-5 h-5 text-destructive flex-shrink-0" %}
-                    <span class="font-medium text-sm text-destructive">{{ form.non_field_errors }}</span>
-                </div>
-            </div>
-            {% endif %}
-
-            <!-- Form -->
-            <form method="post" class="space-y-6">
-                {% csrf_token %}
-
-                <!-- Championship Name -->
-                <div class="space-y-2">
-                    <label class="text-sm font-medium leading-none" for="id_name">
-                        Championship Name <span class="text-destructive">*</span>
-                    </label>
-                    {{ form.name }}
-                    {% if form.name.errors %}
-                    {% for error in form.name.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% else %}
-                    <p class="text-sm text-muted-foreground">Give your championship a memorable name</p>
-                    {% endif %}
-                </div>
-
-                <!-- Description -->
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between">
-                        <label class="text-sm font-medium leading-none" for="id_description">Description</label>
-                        <span class="text-xs text-muted-foreground">Optional</span>
-                    </div>
-                    {{ form.description }}
-                    {% if form.description.errors %}
-                    {% for error in form.description.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% else %}
-                    <p class="text-sm text-muted-foreground">Championship rules, format, prizes, etc.</p>
-                    {% endif %}
-                </div>
-
-                {% if not object %}
-                <!-- Championship Settings (only for creation) -->
-                <div class="border-t pt-6"></div>
-                <h3 class="text-base md:text-lg font-semibold mb-4">Championship Settings</h3>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <!-- Championship Type -->
-                    <div class="space-y-2">
-                        <label class="text-sm font-medium leading-none" for="id_championship_type">
-                            Championship Type <span class="text-destructive">*</span>
-                        </label>
-                        <div hx-get="{% url 'pingpong:championship_participants_fragment' %}"
-                             hx-trigger="change from:#id_championship_type"
-                             hx-target="#private-participants-section"
-                             hx-swap="outerHTML"
-                             hx-include="#id_championship_type, #id_is_public">
-                            {{ form.championship_type }}
-                        </div>
-                        {% if form.championship_type.errors %}
-                        {% for error in form.championship_type.errors %}
-                        <p class="text-sm text-destructive">{{ error }}</p>
-                        {% endfor %}
-                        {% endif %}
-                    </div>
-
-                    <!-- Max Participants -->
-                    <div class="space-y-2">
-                        <label class="text-sm font-medium leading-none" for="id_max_participants">
-                            Max Participants <span class="text-destructive">*</span>
-                        </label>
-                        {{ form.max_participants }}
-                        {% if form.max_participants.errors %}
-                        {% for error in form.max_participants.errors %}
-                        <p class="text-sm text-destructive">{{ error }}</p>
-                        {% endfor %}
-                        {% else %}
-                        <p class="text-sm text-muted-foreground">Maximum number of teams/players</p>
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- Public/Private -->
-                <div class="space-y-2">
-                    <div class="flex items-center gap-3 p-4 rounded-lg border">
-                        {{ form.is_public }}
-                        <label for="id_is_public" class="text-sm font-medium cursor-pointer">
-                            Public Championship (allow anyone to register)
-                        </label>
-                    </div>
-                    {% if form.is_public.errors %}
-                    {% for error in form.is_public.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% else %}
-                    <p class="text-sm text-muted-foreground">Uncheck for private championships with fixed participants</p>
-                    {% endif %}
-                </div>
-                {% endif %}
-
-                <!-- Dates and Location -->
-                <div class="border-t pt-6"></div>
-                <h3 class="text-base md:text-lg font-semibold mb-4">Schedule & Location</h3>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <!-- Start Date -->
-                    <div class="space-y-2">
-                        <label class="text-sm font-medium leading-none" for="id_start_date">
-                            Start Date <span class="text-destructive">*</span>
-                        </label>
-                        {{ form.start_date }}
-                        {% if form.start_date.errors %}
-                        {% for error in form.start_date.errors %}
-                        <p class="text-sm text-destructive">{{ error }}</p>
-                        {% endfor %}
-                        {% endif %}
-                    </div>
-
-                    {% if not object %}
-                    <!-- Registration Deadline (only for creation) -->
-                    <div class="space-y-2" id="registration-deadline-field">
-                        <label class="text-sm font-medium leading-none" for="id_registration_deadline">
-                            Registration Deadline
-                        </label>
-                        {{ form.registration_deadline }}
-                        {% if form.registration_deadline.errors %}
-                        {% for error in form.registration_deadline.errors %}
-                        <p class="text-sm text-destructive">{{ error }}</p>
-                        {% endfor %}
-                        {% else %}
-                        <p class="text-sm text-muted-foreground">Last day to register</p>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-
-                <!-- Location -->
-                <div class="space-y-2">
-                    <div class="flex items-center justify-between">
-                        <label class="text-sm font-medium leading-none" for="id_location">Location</label>
-                        <span class="text-xs text-muted-foreground">Optional</span>
-                    </div>
-                    {{ form.location }}
-                    {% if form.location.errors %}
-                    {% for error in form.location.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% else %}
-                    <p class="text-sm text-muted-foreground">Default location for championship matches</p>
-                    {% endif %}
-                </div>
-
-                {% if object %}
-                <!-- Status (only for edit) -->
-                <div class="space-y-2">
-                    <label class="text-sm font-medium leading-none" for="id_status">
-                        Status <span class="text-destructive">*</span>
-                    </label>
-                    {{ form.status }}
-                    {% if form.status.errors %}
-                    {% for error in form.status.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% endif %}
-                </div>
-                {% endif %}
-
-                {% if not object and form.private_participants %}
-                {% include 'pingpong/_championship_participants.html' %}
-                {% endif %}
-
-                <!-- Form Actions -->
-                <div class="border-t pt-6"></div>
-                <div class="flex flex-col sm:flex-row gap-3 justify-end">
-                    <a href="{% if object %}{% url 'pingpong:championship_detail' object.pk %}{% else %}{% url 'pingpong:championship_list' %}{% endif %}"
-                       class="inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors min-h-[44px]">
-                        {% icon "x" css="w-4 h-4" %}
-                        Cancel
-                    </a>
-                    <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[44px]">
-                        {% icon "check" css="w-4 h-4" %}
-                        {% if object %}Update Championship{% else %}Create Championship{% endif %}
-                    </button>
-                </div>
-            </form>
-        </div>
+    <div class="{{ form.is_public.css_classes }}">
+      <label class="surface flex min-h-[44px] cursor-pointer items-start gap-3 p-3" for="id_is_public">
+        {{ form.is_public }}
+        <span class="text-sm">
+          <span class="block font-medium">Open to the whole club</span>
+          <span class="block text-xs text-muted-foreground">Anyone can register until the deadline. Untick it to pick the players yourself.</span>
+        </span>
+      </label>
+      {% for error in form.is_public.errors %}
+      <p class="mt-2 text-xs md:text-sm text-destructive">{{ error }}</p>
+      {% endfor %}
     </div>
 
-    <!-- Help Card -->
-    <div class="rounded-lg border border-primary/20 bg-primary/5 p-4">
-        <div class="flex gap-3">
-            {% icon "info" css="w-5 h-5 text-primary flex-shrink-0" %}
-            <div>
-                <h3 class="font-semibold text-sm mb-1">Championship Tips</h3>
-                <ul class="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-                    {% if not object %}
-                    <li>Public championships allow anyone to register until the deadline</li>
-                    <li>Private championships have fixed participants selected at creation</li>
-                    <li>Schedule will be auto-generated with home and away matches (round-robin)</li>
-                    <li>Singles championships are for individual players (1v1)</li>
-                    <li>Doubles championships are for teams of 2 players (2v2)</li>
-                    {% else %}
-                    <li>You can update championship details, but participants are fixed</li>
-                    <li>Change status to "In Progress" when matches begin</li>
-                    <li>Mark as "Completed" when all matches are finished</li>
-                    {% endif %}
-                </ul>
-            </div>
-        </div>
+    <div class="grid gap-4 md:grid-cols-2">
+      {% include 'pingpong/_field.html' with field=form.start_date %}
+      <div{% if not form.registration_deadline.errors %} data-when="public"{% endif %}>
+        {% include 'pingpong/_field.html' with field=form.registration_deadline %}
+      </div>
     </div>
+
+    {% include 'pingpong/_championship_participants.html' %}
+
+    <details class="surface" data-cup-details{% if form.location.errors or form.description.errors or form.location.value or form.description.value %} open{% endif %}>
+      <summary class="flex min-h-[48px] cursor-pointer list-none items-center justify-between gap-3 px-3 py-2 text-sm font-semibold">
+        <span>Location and description</span>
+        {% icon "chevron-down" size="sm" css="flex-none text-muted-foreground" %}
+      </summary>
+      <div class="space-y-4 border-t border-court-line p-3">
+        {% include 'pingpong/_field.html' with field=form.location %}
+        {% include 'pingpong/_field.html' with field=form.description %}
+      </div>
+    </details>
+    {% endif %}
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      <button type="submit" class="btn-paddle w-full bg-paddle-600">
+        {% icon "check" size="sm" css="flex-none" %}
+        {% if object %}Save changes{% else %}Create cup{% endif %}
+      </button>
+      <a href="{{ back_url }}" class="btn-ghost w-full">
+        {% icon "x" size="sm" css="flex-none" %}
+        Cancel
+      </a>
+    </div>
+  </form>
 </div>
-
-<script>
-    // Toggle registration deadline and private participants based on is_public checkbox
-    document.addEventListener('DOMContentLoaded', function() {
-        const isPublicCheckbox = document.getElementById('id_is_public');
-        const registrationDeadlineField = document.getElementById('registration-deadline-field');
-
-        // Purely visual: which of the two mutually exclusive blocks is on
-        // screen. The *rule* about which participants exist for a given
-        // championship type lives on the server and arrives via htmx.
-        function toggleFields() {
-            if (!isPublicCheckbox || !registrationDeadlineField) return;
-            // Re-query: htmx replaces this element outright when the
-            // championship type changes, so a cached reference goes stale.
-            const participants = document.getElementById('private-participants-section');
-            const isPublic = isPublicCheckbox.checked;
-            registrationDeadlineField.style.display = isPublic ? 'block' : 'none';
-            if (participants) {
-                participants.style.display = isPublic ? 'none' : 'block';
-            }
-        }
-
-        if (isPublicCheckbox) {
-            isPublicCheckbox.addEventListener('change', toggleFields);
-            toggleFields(); // Initial state
-        }
-        // Re-apply after an htmx swap brings in a fresh participants block.
-        document.body.addEventListener('htmx:afterSwap', toggleFields);
-    });
-</script>
-
 {% endblock %}
