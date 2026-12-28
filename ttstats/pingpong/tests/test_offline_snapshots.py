@@ -655,12 +655,14 @@ class TestAmberIsMutedOnASavedCopy:
         rule = re.search(r"html\[data-freshness='snapshot'\]\s*\{([^}]*)\}", css)
         assert rule, "no snapshot override of the amber token"
         assert "--ball: var(--bone-muted)" in rule.group(1)
+        assert "--ball-ink: var(--bone-muted)" in rule.group(1)
         assert re.search(r"html\[data-freshness='snapshot'\] \.live-dot\s*\{\s*animation: none;", css)
 
     def test_every_amber_utility_resolves_through_the_ball_token(self):
         # The rule above works only while nothing names amber directly.
         config = (PINGPONG.parents[1] / "tailwind.config.js").read_text()
-        assert config.count("withOpacity('--ball')") == 2  # ball and its `warning` alias
+        assert config.count("withOpacity('--ball')") == 1
+        assert config.count("withOpacity('--ball-ink')") == 1  # the same amber as text
         for path in (PINGPONG / "templates").rglob("*.html"):
             text = path.read_text()
             for literal in ("amber-", "yellow-", "#f59e0b", "245 158 11", "245, 158, 11"):

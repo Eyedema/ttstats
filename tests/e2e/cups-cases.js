@@ -100,7 +100,7 @@ module.exports = function cupsCases(test, { js = true } = {}) {
 
   test('a running cup with twelve long names fits a phone', async ({ page }) => {
     await openCup(page, 'E2E Running Cup');
-    await expect(page.locator('[data-next-match]').getByRole('link', { name: 'Record result' })).toBeVisible();
+    await expect(page.locator('[data-next-match]').getByRole('link', { name: 'Record the result' })).toBeVisible();
     await expect(page.getByText('12 of 132 played')).toBeVisible();
 
     const standings = page.locator('[data-standings]');

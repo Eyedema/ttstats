@@ -485,7 +485,7 @@ class TestNotificationSettingsView:
 
         content = client.get(reverse('pingpong:notification_settings')).content.decode()
 
-        assert re.search(r'class="vt-title[^"]*">Notifications</span>', content)
+        assert re.search(r'vt-title[^>]*>Notifications</span>', content)
 
     def test_every_push_state_starts_hidden(self, client):
         # Fail closed: push.js reveals exactly one, and without it none shows.
@@ -574,7 +574,27 @@ class TestNotificationSettingsView:
 
         response = client.get(reverse('pingpong:notification_settings'))
 
-        assert b'iPhone' in response.content
+        html = response.content.decode()
+        assert 'iPhone' in html
+        assert 'Mozilla' not in html
+
+    @pytest.mark.parametrize('user_agent, name', [
+        ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 '
+         '(KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1', 'iPhone, Safari'),
+        # A Home Screen app leaves the browser out.
+        ('Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 '
+         '(KHTML, like Gecko) Mobile/15E148', 'iPhone'),
+        ('Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) '
+         'Chrome/131.0.0.0 Mobile Safari/537.36', 'Android, Chrome'),
+        ('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) '
+         'Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', 'Windows, Edge'),
+        ('Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:133.0) Gecko/20100101 '
+         'Firefox/133.0', 'Mac, Firefox'),
+        ('', 'Unknown device'),
+        ('curl/8', 'Unknown device'),
+    ])
+    def test_a_device_has_a_name_a_person_would_use(self, user_agent, name):
+        assert PushSubscription(user_agent=user_agent).device_name == name
 
 
 @pytest.mark.django_db

@@ -138,7 +138,7 @@ class TestRows:
     def test_unfinished(self, client, me, bob):
         played([me], [bob], winner=None)
         row = only_row(client)
-        assert text_of(row) == "Sat 07 Ada v Bob Unfinished 1–0"
+        assert text_of(row) == "Sat 07 Ada vs Bob Unfinished 1–0"
         assert "font-extrabold" not in row
 
     def test_waiting_for_confirmation(self, client, me, bob):

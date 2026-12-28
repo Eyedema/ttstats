@@ -168,7 +168,7 @@ def notify_leaderboard_overtakes(match):
                 player.user,
                 kind=NotificationKind.LEADERBOARD_OVERTAKE,
                 title='You just got passed',
-                body=f"{climber} moved ahead of you on the leaderboard.",
+                body=f"{climber} moved ahead of you on the Table.",
                 url=reverse('pingpong:leaderboard'),
                 # Per rival, so repeated overtakes by the same person collapse.
                 tag=f'overtake-{climber.pk}',

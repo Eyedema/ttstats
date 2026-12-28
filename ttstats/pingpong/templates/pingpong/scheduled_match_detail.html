@@ -59,7 +59,7 @@ Dates, never "tomorrow": a copy opened a day later must not move the match.
     {% include 'pingpong/_win_chance.html' with first=first_side.players.0 other=other_side.players.0 first_pct=first_side.pct other_pct=other_side.pct mine=viewer_plays partner=first_side.players.1 %}
     {% endif %}
     {% if can_convert %}
-    <a href="{% url 'pingpong:scheduled_match_convert' scheduled_match.pk %}" class="btn-paddle w-full bg-paddle-600">
+    <a href="{% url 'pingpong:scheduled_match_convert' scheduled_match.pk %}" class="btn-paddle w-full">
       {% icon "clipboard-list" size="sm" css="flex-none" %}
       Record the result
     </a>
@@ -73,7 +73,7 @@ Dates, never "tomorrow": a copy opened a day later must not move the match.
     {% else %}
     <p class="text-[14px] font-extrabold">Recorded. Waiting for both sides to agree.</p>
     {% endif %}
-    <a href="{% url 'pingpong:match_detail' scheduled_match.match.pk %}" class="btn-paddle w-full bg-paddle-600">See the match</a>
+    <a href="{% url 'pingpong:match_detail' scheduled_match.match.pk %}" class="btn-paddle w-full">See the match</a>
     {% endif %}
   </section>
 

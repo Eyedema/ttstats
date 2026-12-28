@@ -16,18 +16,17 @@ entries are emitted as `.hue-1` .. `.hue-8` in app.css, each setting `--hue` and
 """
 
 # (name, hue, ink) -- ink is the text colour that sits on a solid fill of that
-# hue. Chosen per entry rather than computed: the yellow and the sky blue need
-# near-black, the red and the purple need white, and a luminance threshold gets
-# orange wrong.
+# hue. Near-black on every one: white is under 4:1 on red, pink and purple
+# (test_palette_contrast.py), and a tile's letter must not depend on the hue.
 HUES = (
     ("sky", "#38bdf8", "#04121c"),
-    ("red", "#ef4444", "#ffffff"),
+    ("red", "#ef4444", "#140406"),
     ("green", "#22c55e", "#04140a"),
     ("orange", "#f97316", "#1a0a00"),
-    ("pink", "#ec4899", "#ffffff"),
+    ("pink", "#ec4899", "#140406"),
     ("teal", "#14b8a6", "#04140f"),
     ("yellow", "#eab308", "#16130a"),
-    ("purple", "#a855f7", "#ffffff"),
+    ("purple", "#a855f7", "#140406"),
 )
 
 HUE_COUNT = len(HUES)

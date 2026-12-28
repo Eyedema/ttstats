@@ -18,13 +18,11 @@ else: the app's one way of saying "this row is about X" is a coloured edge.
        class="flex items-stretch border
               {% if message.tags == 'success' %}border-confirmed/40 bg-confirmed/10
               {% elif message.tags == 'error' %}border-paddle/40 bg-paddle/10
-              {% elif message.tags == 'warning' %}border-ball/40 bg-ball/10
               {% else %}border-court-line bg-court-raised{% endif %}">
     <span aria-hidden="true"
           class="w-1 flex-none
                  {% if message.tags == 'success' %}bg-confirmed
                  {% elif message.tags == 'error' %}bg-paddle
-                 {% elif message.tags == 'warning' %}bg-ball
                  {% else %}bg-court-edge{% endif %}"></span>
     <span class="flex flex-1 items-center gap-2 px-3 py-2.5">
       {% if message.tags == 'success' %}
@@ -32,7 +30,7 @@ else: the app's one way of saying "this row is about X" is a coloured edge.
       {% elif message.tags == 'error' %}
         {% icon "circle-alert" size="sm" css="flex-none text-paddle" %}
       {% elif message.tags == 'warning' %}
-        {% icon "triangle-alert" size="sm" css="flex-none text-ball" %}
+        {% icon "triangle-alert" size="sm" css="flex-none" %}
       {% else %}
         {% icon "info" size="sm" css="flex-none text-muted-foreground" %}
       {% endif %}

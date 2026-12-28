@@ -62,7 +62,7 @@ Your match against {opponent_team} is complete!
 Once both players confirm, this match will be included in rankings and statistics.
 
 Good game!
-Table Tennis Tracker Team
+TTStats Team
 """
 
     # HTML version (optional)
@@ -92,7 +92,7 @@ Table Tennis Tracker Team
             Once both players confirm, this match will be included in rankings and statistics.
         </p>
 
-        <p>Good game!<br>Table Tennis Tracker Team</p>
+        <p>Good game!<br>TTStats Team</p>
     </body>
     </html>
     """
@@ -167,7 +167,7 @@ A match has been scheduled for you!
 {calendar_url}
 
 Good luck!
-Table Tennis Tracker Team
+TTStats Team
 """
 
     html_message = f"""
@@ -192,7 +192,7 @@ Table Tennis Tracker Team
             📆 View Calendar
         </a>
 
-        <p style="margin-top: 30px;">Good luck!<br>Table Tennis Tracker Team</p>
+        <p style="margin-top: 30px;">Good luck!<br>TTStats Team</p>
     </body>
     </html>
     """
@@ -430,7 +430,7 @@ See the final standings:
 {archive_url}
 
 A new season has started. Good luck!
-Table Tennis Tracker Team
+TTStats Team
 """
 
     html_message = f"""
@@ -451,7 +451,7 @@ Table Tennis Tracker Team
             See the final standings
         </a>
 
-        <p style="margin-top: 30px;">A new season has started. Good luck!<br>Table Tennis Tracker Team</p>
+        <p style="margin-top: 30px;">A new season has started. Good luck!<br>TTStats Team</p>
     </body>
     </html>
     """

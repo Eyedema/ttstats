@@ -3,6 +3,7 @@
 
 {% block title %}{{ player.name }} - TTStats{% endblock %}
 {% block nav_title %}Player{% endblock %}
+{% block nav_heading %}{% endblock %}{# the page has its own h1 #}
 
 {% comment %}
 The player page (KAN-174): who, how good, how it is going, and what to do.
@@ -109,7 +110,7 @@ Everything reads without JavaScript except the chart.
       {% for row in other_ratings %}
       <div class="flex min-h-[44px] items-center gap-3 py-2" data-rating-cell>
         <span class="min-w-0 flex-1">
-          <span class="block text-[15px] font-extrabold leading-tight">{{ row.label }}</span>
+          <span class="block break-words text-[15px] font-extrabold leading-tight">{{ row.label }}</span>
           <span class="block text-[12px] font-semibold text-muted-foreground">{{ row.scope }}</span>
         </span>
         {% if row.cell.status != 'established' %}<a href="#rating-help" class="-my-3.5 min-w-[44px] py-3.5 text-right">{% include 'pingpong/_rating_status.html' with status=row.cell.status reason=row.cell.reason %}</a>{% endif %}
@@ -208,13 +209,7 @@ Everything reads without JavaScript except the chart.
       {% include 'pingpong/_match_row.html' with pov=player date_format="j M" partner=match.partner %}
       {% endfor %}
     </div>
-    {% if is_paginated %}
-    <nav class="mt-3 flex items-center justify-between gap-3" aria-label="Match pages">
-      {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}#matches" class="btn-ghost">{% icon "arrow-left" size="sm" %} Newer</a>{% endif %}
-      <span class="text-[12px] font-semibold text-muted-foreground">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-      {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}#matches" class="btn-ghost">Older {% icon "arrow-right" size="sm" %}</a>{% endif %}
-    </nav>
-    {% endif %}
+    {% include 'pingpong/_pager.html' with label="Match pages" previous="Newer" next="Older" anchor="matches" %}
     {% else %}
     {% include 'pingpong/_empty.html' with title="You have not played each other yet" only %}
     {% endif %}
@@ -251,7 +246,7 @@ Everything reads without JavaScript except the chart.
     var root = getComputedStyle(document.documentElement);
     function token(name, alpha) {
         var triple = root.getPropertyValue(name).trim();
-        if (!triple) return 'rgb(148, 163, 184)';
+        if (!triple) return undefined; // no stylesheet: Chart.js uses its own
         return alpha === undefined
             ? 'rgb(' + triple.split(/\s+/).join(', ') + ')'
             : 'rgba(' + triple.split(/\s+/).join(', ') + ', ' + alpha + ')';
@@ -275,9 +270,9 @@ Everything reads without JavaScript except the chart.
                   borderWidth: 2, tension: 0.3, fill: false,
                   pointBackgroundColor: hue, pointBorderColor: hue,
                   pointRadius: small ? 2 : 3, pointHoverRadius: small ? 4 : 5, order: 0 },
-                { label: 'Upper (+RD)', data: upper, borderColor: 'rgba(0,0,0,0)', backgroundColor: hueRgba(hue, 0.18),
+                { label: 'Upper (+RD)', data: upper, borderColor: 'transparent', backgroundColor: hueRgba(hue, 0.18),
                   pointRadius: 0, borderWidth: 0, tension: 0.3, fill: '+1', order: 1 },
-                { label: 'Lower (-RD)', data: lower, borderColor: 'rgba(0,0,0,0)', backgroundColor: 'rgba(0,0,0,0)',
+                { label: 'Lower (-RD)', data: lower, borderColor: 'transparent', backgroundColor: 'transparent',
                   pointRadius: 0, borderWidth: 0, tension: 0.3, fill: false, order: 2 }
             ]
         },

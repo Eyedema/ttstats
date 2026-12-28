@@ -85,7 +85,7 @@ by themselves, and `_match_finish_count.html` counts the winner's rating.
       <div class="flex min-w-0 flex-1 items-center gap-2.5">
         <span class="{{ match.side1_players.0|hue }} hue-bar w-1.5 h-12"{% if match.winner_side == 1 %} data-fx="bar"{% endif %}></span>
         <span class="min-w-0">
-          {% player_link match.side1_players.0 css="block truncate text-heading" label=match.side1_label %}
+          {% player_link match.side1_players.0 css="-my-3 block truncate py-3 text-heading" label=match.side1_label %}
           {% if match.winner_side == 1 %}<span class="{{ match.side1_players.0|hue }} hue-text block text-[10px] font-extrabold uppercase tracking-[0.12em]" data-fx="winner">WINNER</span>{% endif %}
           {% if side1_player_deltas %}
           {% for p, player_delta in side1_player_deltas %}
@@ -107,7 +107,7 @@ by themselves, and `_match_finish_count.html` counts the winner's rating.
       {# Side two: mirrored -- text right-aligned, bar on the right. #}
       <div class="flex min-w-0 flex-1 items-center justify-end gap-2.5 text-right">
         <span class="min-w-0">
-          {% player_link match.side2_players.0 css="block truncate text-heading" label=match.side2_label %}
+          {% player_link match.side2_players.0 css="-my-3 block truncate py-3 text-heading" label=match.side2_label %}
           {% if match.winner_side == 2 %}<span class="{{ match.side2_players.0|hue }} hue-text block text-[10px] font-extrabold uppercase tracking-[0.12em]" data-fx="winner">WINNER</span>{% endif %}
           {% if side2_player_deltas %}
           {% for p, player_delta in side2_player_deltas %}
@@ -216,9 +216,9 @@ by themselves, and `_match_finish_count.html` counts the winner's rating.
       <h2 class="label-cap">Games</h2>
       {% if not match.winner_side %}
       <span class="flex items-baseline gap-4">
-        <a href="{% url 'pingpong:game_add' match.pk %}" class="text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">Enter by hand</a>
+        <a href="{% url 'pingpong:game_add' match.pk %}" class="-my-3.5 py-3.5 text-[11px] font-extrabold uppercase tracking-[0.1em] text-muted-foreground">Enter by hand</a>
         {% if game_rows %}
-        <a href="{% url 'pingpong:match_games' match.pk %}" class="text-[11px] font-extrabold uppercase tracking-[0.1em] text-paddle">Record games</a>
+        <a href="{% url 'pingpong:match_games' match.pk %}" class="-my-3.5 py-3.5 text-[11px] font-extrabold uppercase tracking-[0.1em] text-paddle">Record games</a>
         {% endif %}
       </span>
       {% endif %}
@@ -242,7 +242,7 @@ by themselves, and `_match_finish_count.html` counts the winner's rating.
 
       <span class="n w-[74px] flex-none text-right text-[16px]
                    {% if row.game.winner_side == 1 %}{{ match.side1_players.0|hue }} hue-text{% elif row.game.winner_side == 2 %}{{ match.side2_players.0|hue }} hue-text{% endif %}">
-        {{ row.game.team1_score }} – {{ row.game.team2_score }}
+        {{ row.game.team1_score }}–{{ row.game.team2_score }}
         {% if row.game.winner_side %}<span class="sr-only">, won by <span class="font-medium">{{ row.game.winner_label }}</span></span>{% endif %}
       </span>
     </div>
@@ -386,7 +386,7 @@ page while looking like it did not.
     var root = getComputedStyle(document.documentElement);
     function token(name, alpha) {
       var triple = root.getPropertyValue(name).trim();
-      if (!triple) return 'rgb(148, 163, 184)';
+      if (!triple) return undefined; // no stylesheet: Chart.js uses its own
       return alpha === undefined
         ? 'rgb(' + triple + ')'
         : 'rgba(' + triple.split(/\s+/).join(', ') + ', ' + alpha + ')';

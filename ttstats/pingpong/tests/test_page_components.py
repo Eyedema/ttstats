@@ -108,7 +108,7 @@ class TestMatchRow:
         html = render("_match_row", match=match)
         assert html.count("<a ") == 1
         assert reverse("pingpong:match_detail", args=[match.pk]) in html
-        assert text_of(html) == "Sat 05 Ada v Bob 3–0 , won by Ada"
+        assert text_of(html) == "Sat 05 Ada vs Bob 3–0 , won by Ada"
 
     def test_neutral_row_names_side_two_as_the_winner(self):
         match = finished_match([PlayerFactory(name="Ada")], [PlayerFactory(name="Bob")], winner=2)
@@ -142,7 +142,7 @@ class TestMatchRow:
         match = finished_match([a, b], [c, d])
         assert "vs Cat and Dan" in text_of(render("_match_row", match=match, pov=b))
         assert "vs Ada and Bob" in text_of(render("_match_row", match=match, pov=d))
-        assert "Ada and Bob v Cat and Dan" in text_of(render("_match_row", match=match))
+        assert "Ada and Bob vs Cat and Dan" in text_of(render("_match_row", match=match))
 
     def test_doubles_can_name_the_partner(self):
         a, b, c, d = (PlayerFactory(name=n) for n in ("Ada", "Bob", "Cat", "Dan"))
@@ -151,18 +151,18 @@ class TestMatchRow:
         assert text_of(html) == "Sat 05 vs Cat and Dan with Bob 3–0 Won"
         assert " with " not in text_of(render("_match_row", match=match, pov=a))
 
-    def test_a_long_name_truncates_and_the_score_does_not(self):
+    def test_a_long_name_wraps_and_is_never_cut(self):
         match = finished_match([PlayerFactory(name=LONG_NAME)], [PlayerFactory(name="Bob")])
         html = render("_match_row", match=match)
         assert LONG_NAME in html
-        assert "min-w-0 flex-1 truncate" in html
+        assert "break-words" in html and "truncate" not in html
 
     def test_a_deleted_player(self):
         ada, bob = PlayerFactory(name="Ada"), PlayerFactory(name="Bob")
         match = finished_match([ada], [bob])
         MatchParticipant.objects.filter(match=match, player=bob).delete()
         match = prepared(match)
-        assert "Ada v Side 2" in text_of(render("_match_row", match=match))
+        assert "Ada vs Side 2" in text_of(render("_match_row", match=match))
         html = render("_match_row", match=match, pov=ada)
         assert "vs Side 2" in text_of(html)
         assert "hue-1 hue-bar" in html
@@ -179,13 +179,13 @@ class TestMatchRow:
     def test_a_player_who_did_not_play_gets_the_neutral_row(self):
         match = finished_match([PlayerFactory(name="Ada")], [PlayerFactory(name="Bob")])
         html = render("_match_row", match=match, pov=PlayerFactory(name="Zoe"))
-        assert "Ada v Bob" in text_of(html)
+        assert "Ada vs Bob" in text_of(html)
 
     def test_a_page_about_a_player_does_not_switch_the_row_by_accident(self):
         """The player page has `player` in its context; the point of view is asked for."""
         ada = PlayerFactory(name="Ada")
         match = finished_match([ada], [PlayerFactory(name="Bob")])
-        assert "Ada v Bob" in text_of(render("_match_row", match=match, player=ada))
+        assert "Ada vs Bob" in text_of(render("_match_row", match=match, player=ada))
 
     def test_date_format(self):
         match = finished_match([PlayerFactory()], [PlayerFactory()])
@@ -197,7 +197,7 @@ class TestMatchRow:
         match = finished_match([PlayerFactory(name="Ada")], [PlayerFactory(name="Bob")])
         Match.objects.filter(pk=match.pk).update(championship=cup, is_confirmed=False)
         match = prepared(match)
-        assert text_of(render("_match_row", match=match)) == "Sat 05 Ada v Bob 3–0 , won by Ada"
+        assert text_of(render("_match_row", match=match)) == "Sat 05 Ada vs Bob 3–0 , won by Ada"
         assert text_of(render("_match_row", match=match, details=True)) == (
             "Sat 05 Ada beat Bob Waiting for confirmation · Winter Cup 3–0"
         )
@@ -209,7 +209,7 @@ class TestMatchRow:
             Match.live_objects.prefetch_related(participants_prefetch()).get(pk=match.pk)
         )
         html = render("_match_row", match=match, details=True, date_format="j M")
-        assert text_of(html).endswith("Ada v Bob Live now")
+        assert text_of(html).endswith("Ada vs Bob Live now")
         assert "label-live" in html
 
     def test_details_is_not_amber_otherwise(self):

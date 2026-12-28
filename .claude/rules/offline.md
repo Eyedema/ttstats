@@ -77,7 +77,7 @@ and `docs/decisions/kan-131-offline-snapshots.md`.
   trigger). Log out offline: toast, but `offline.js` still purges (it is never
   stopped). "You're back online · Refresh" on `snapshot-fresh` or a 2xx from a
   `HEAD /healthz` (KAN-109; a 503 is not "back") (`online`, tab shown, every 30 s); never auto-reloads;
-  the button is JS-made. Amber is muted in CSS (app.css, `--ball` re-pointed).
+  the button is JS-made. Amber is muted in CSS (app.css, `--ball` and `--ball-ink` re-pointed).
   e2e: `offline-read-only.pwa.spec.js` (the proxy's `requests` log) and
   `.nojs`.
 - **The offline page (KAN-137) is `/offline/`, outside `/pingpong/`** so no

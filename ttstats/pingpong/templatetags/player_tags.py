@@ -57,12 +57,6 @@ def hue(player):
     return player_hues.hue_class(getattr(player, "pk", None))
 
 
-@register.simple_tag
-def player_bar(player, css="hue-bar"):
-    """The 4px identity bar that prefixes rivalry and confirmation rows."""
-    return format_html('<span class="{} {}" aria-hidden="true"></span>', hue(player), css)
-
-
 @register.filter
 def side_in(player, match):
     """1 or 2, the side `player` is on in `match`, or None if they did not play.

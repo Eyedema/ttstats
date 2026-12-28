@@ -26,7 +26,7 @@
     {% include 'pingpong/_field.html' with field=form.notes badge="Optional" %}
 
     <div class="grid gap-3 sm:grid-cols-2">
-      <button type="submit" class="btn-paddle w-full bg-paddle-600">
+      <button type="submit" class="btn-paddle w-full">
         {% icon "check" size="sm" css="flex-none" %}
         {% if object %}Save changes{% else %}Add player{% endif %}
       </button>
