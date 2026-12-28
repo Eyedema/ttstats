@@ -21,8 +21,10 @@ paths:
   `static/` so collectstatic never copies raw `@tailwind`), output
   `static/pingpong/css/app.css` (gitignored). Config: `tailwind.config.js`.
 - **A class Tailwind cannot see is silently dropped.** `content` globs cover all
-  templates *and* `pingpong/*.py` (forms.py builds class strings). Moving class
-  names into a new Python module means adding it to the globs.
+  templates, `pingpong/*.py` (forms.py builds class strings) and
+  `templatetags/*.py` (the icon sizes). Moving class names into a new Python
+  module means adding it to the globs *and* to `PYTHON` in
+  `scripts/check_css_coverage.py`. `test_css_sources.py`.
 - Tests don't need the built CSS; the browser does (`npm run build:css`).
 - Docker: the `node:20-alpine AS assets` stage builds the CSS, and its
   `COPY --from=assets` must stay **after** `COPY ttstats/ .`. `compose.dev.yml`
