@@ -1,10 +1,11 @@
+import calendar
 import json
 import logging
 import threading
 from dataclasses import dataclass
 from itertools import groupby
 from urllib.parse import urlencode
-from datetime import datetime
+from datetime import MAXYEAR, MINYEAR, date, datetime
 from typing import Any
 
 from django.conf import settings
@@ -46,7 +47,7 @@ logger = logging.getLogger(__name__)
 
 from ttstats.middleware import get_current_club
 
-from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings
+from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings, seasons
 from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
     ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
@@ -2441,108 +2442,69 @@ class ScheduledMatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, Creat
 
 @offline.offline_snapshot
 class CalendarView(LoginRequiredMixin, TemplateView):
-    """Display calendar view of scheduled and past matches"""
+    """What is coming up, and one month of scheduled and played matches.
+
+    The template renders the month twice from the same rows: a list of the
+    days that have matches for phones, a Monday-first grid from `lg` up.
+    """
 
     template_name = "pingpong/calendar.html"
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        from django.utils import timezone
-        import calendar
-        from datetime import date
+    # Past this, the month below lists them; the first has to fit a phone screen.
+    UPCOMING_LIMIT = 3
 
-        # Get month/year from query params or use current
-        today = timezone.now().date()
-        year = int(self.request.GET.get("year", today.year))
-        month = int(self.request.GET.get("month", today.month))
+    def _month(self, today):
+        """The first day of the asked-for month, or of this one if the query
+        string does not name a month.
 
-        # Create current date for the selected month
-        current_date = date(year, month, 1)
-
-        # Calculate previous/next month as date objects (for template .month/.year access)
-        if month == 1:
-            prev_month = date(year - 1, 12, 1)
-        else:
-            prev_month = date(year, month - 1, 1)
-
-        if month == 12:
-            next_month = date(year + 1, 1, 1)
-        else:
-            next_month = date(year, month + 1, 1)
-
-        # Get user's player
+        The first and last years Python can express count as out of range: the
+        grid and the previous/next links reach into the neighbouring year.
+        """
         try:
-            user_player = self.request.user.player
-        except AttributeError:
-            user_player = None
+            month = date(
+                int(self.request.GET.get("year", "")),
+                int(self.request.GET.get("month", "")),
+                1,
+            )
+        except (ValueError, OverflowError):
+            return today.replace(day=1)
+        if not MINYEAR < month.year < MAXYEAR:
+            return today.replace(day=1)
+        return month
 
-        # Get scheduled matches for this month (with match data for filtering)
-        scheduled_matches = ScheduledMatch.objects.filter(
-            scheduled_date__year=year,
-            scheduled_date__month=month,
-        ).select_related('match').prefetch_related(
-            'match__confirmations'
-        ).order_by("scheduled_date", "scheduled_time")
+    @staticmethod
+    def _present(row, viewer):
+        """Attach what a calendar row prints, from the viewer's side if they play."""
+        cache_side_players(row)
+        sides = [
+            (row.cached_team1_players, row.cached_side1_label),
+            (row.cached_team2_players, row.cached_side2_label),
+        ]
+        row.viewer_side = next(
+            (side for side, (players, _) in enumerate(sides, 1) if viewer in players), None
+        )
+        if row.viewer_side:
+            mine, theirs = sides if row.viewer_side == 1 else reversed(sides)
+            row.heading = f"vs {theirs[1]}"
+            row.partner = " and ".join(p.name for p in mine[0] if p != viewer)
+        else:
+            mine, theirs = sides
+            row.heading = f"{mine[1]} v {theirs[1]}"
+            row.partner = ""
+        row.first_player = mine[0][0] if mine[0] else None
+        row.other_player = theirs[0][0] if theirs[0] else None
 
-        # Get completed matches for this month
-        # Exclude matches with related_name to scheduled match for prefetching
-        completed_matches = Match.objects.filter(
-            date_played__year=year,
-            date_played__month=month,
-        ).select_related('scheduled_from').order_by("date_played")
-
-        # Organize matches by day
-        matches_by_day = {}
-        for sm in scheduled_matches:
-            # Skip fully confirmed scheduled matches
-            if sm.match and sm.match.match_confirmed:
-                continue
-
-            day = sm.scheduled_date.day
-            if day not in matches_by_day:
-                matches_by_day[day] = []
-            sm.is_scheduled = True
-            matches_by_day[day].append(sm)
-
-        for m in completed_matches:
-            # Skip matches that came from scheduled matches and aren't fully confirmed
-            # (they're already shown as scheduled matches above)
-            if not m.match_confirmed:
-                continue
-
-            day = m.date_played.day
-            if day not in matches_by_day:
-                matches_by_day[day] = []
-            m.is_scheduled = False
-            matches_by_day[day].append(m)
-
-        # Build calendar weeks structure for the template
-        cal = calendar.Calendar(firstweekday=6)  # Sunday first
-        calendar_weeks = []
-        for week in cal.monthdatescalendar(year, month):
-            week_data = []
-            for day_date in week:
-                day_matches = matches_by_day.get(day_date.day, []) if day_date.month == month else []
-                week_data.append({
-                    'day': day_date.day,
-                    'date': day_date,
-                    'is_other_month': day_date.month != month,
-                    'is_today': day_date == today,
-                    'matches': day_matches,
-                })
-            calendar_weeks.append(week_data)
-
-        # Get upcoming scheduled matches (all future)
-        upcoming_matches = ScheduledMatch.objects.filter(
-            scheduled_date__gte=today
-        ).prefetch_related(
-            participants_prefetch(scheduled=True)
-        ).order_by("scheduled_date", "scheduled_time")[:5]
-
-        # Attach win probability to upcoming matches
-        for sm in upcoming_matches:
-            cache_side_players(sm)
-            t1_pct, t2_pct = ratings.win_probability(
+    def _upcoming(self, viewer, today):
+        """The next matches still to play, with each side's chance to win."""
+        upcoming = list(
+            ScheduledMatch.objects.filter(scheduled_date__gte=today, match__isnull=True)
+            .select_related("location")
+            .prefetch_related(participants_prefetch(scheduled=True))
+            .order_by("scheduled_date", "scheduled_time")[: self.UPCOMING_LIMIT]
+        )
+        for sm in upcoming:
+            self._present(sm, viewer)
+            sm.team1_win_pct, sm.team2_win_pct = ratings.win_probability(
                 sm.cached_team1_players, sm.cached_team2_players,
                 scope=ratings.scope_for(
                     sm.club_id, sm.scheduled_date,
@@ -2550,21 +2512,83 @@ class CalendarView(LoginRequiredMixin, TemplateView):
                 ),
                 day=sm.scheduled_date,
             )
-            sm.team1_win_pct = t1_pct
-            sm.team2_win_pct = t2_pct
+            sm.first_pct, sm.other_pct = sm.team1_win_pct, sm.team2_win_pct
+            if sm.viewer_side == 2:
+                sm.first_pct, sm.other_pct = sm.other_pct, sm.first_pct
+        return upcoming
 
-        context.update(
-            {
-                "current_date": current_date,
-                "prev_month": prev_month,
-                "next_month": next_month,
-                "today": today,
-                "calendar_weeks": calendar_weeks,
-                "upcoming_matches": upcoming_matches,
-                "user_player": user_player,
-            }
+    def _matches_by_day(self, viewer, month):
+        """{day of the month: rows}, the scheduled ones first.
+
+        A scheduled match is listed until its result is confirmed; from then on
+        the played match stands for it, so it never appears twice.
+        """
+        scheduled = (
+            ScheduledMatch.objects.filter(
+                scheduled_date__year=month.year, scheduled_date__month=month.month
+            )
+            .exclude(match__is_confirmed=True)
+            .select_related("location")
+            .prefetch_related(participants_prefetch(scheduled=True))
+            .order_by("scheduled_date", "scheduled_time")
+        )
+        played = (
+            Match.objects.filter(
+                date_played__year=month.year, date_played__month=month.month,
+                is_confirmed=True,
+            )
+            .select_related("location")
+            .prefetch_related(participants_prefetch())
+            .order_by("date_played")
         )
 
+        by_day = {}
+        for sm in scheduled:
+            sm.is_scheduled = True
+            self._present(sm, viewer)
+            by_day.setdefault(sm.scheduled_date.day, []).append(sm)
+        for match in played:
+            match.is_scheduled = False
+            self._present(match, viewer)
+            by_day.setdefault(timezone.localtime(match.date_played).day, []).append(match)
+        return by_day
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        viewer = getattr(self.request.user, "player", None)
+        today = timezone.localdate()
+        month = self._month(today)
+        previous = seasons.add_months(month, -1)
+        following = seasons.add_months(month, 1)
+        by_day = self._matches_by_day(viewer, month)
+
+        weeks = [
+            [
+                {
+                    "day": day.day,
+                    "date": day,
+                    "is_other_month": day.month != month.month,
+                    "is_today": day == today,
+                    "matches": by_day.get(day.day, []) if day.month == month.month else [],
+                }
+                for day in week
+            ]
+            for week in calendar.Calendar(calendar.MONDAY).monthdatescalendar(
+                month.year, month.month
+            )
+        ]
+        context.update(
+            {
+                "current_date": month,
+                # None at the ends of what `_month` accepts: no link to nowhere.
+                "prev_month": previous if previous.year > MINYEAR else None,
+                "next_month": following if following.year < MAXYEAR else None,
+                "today": today,
+                "calendar_weeks": weeks,
+                "month_days": [day for week in weeks for day in week if day["matches"]],
+                "upcoming_matches": self._upcoming(viewer, today),
+            }
+        )
         return context
 
 

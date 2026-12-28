@@ -1,186 +1,117 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
-{% load calendar_tags %}
+{% load icon_tags player_tags %}
 
-{% block title %}Calendar - Table Tennis Tracker{% endblock %}
+{% block title %}Calendar - TTStats{% endblock %}
 {% block nav_title %}Calendar{% endblock %}
 
+{% comment %}
+Calendar: what is next, then one month.
+
+The month is rendered twice and CSS shows one: a list of the days that have
+matches below `lg`, a Monday-first grid from `lg` up. `display: none` keeps the
+other one from assistive technology as well. No JavaScript.
+
+Dates only, never "tomorrow": the page is saved for offline reading, and a copy
+opened a day later must not move a match.
+
+The month links end in #month, so paging on a phone stays on the month instead
+of starting again above it.
+{% endcomment %}
+
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% url 'pingpong:match_list' %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Matches
-        </a>
-    </div>
-
-    <!-- Header Section -->
-    <div class="rounded-lg border bg-card">
-        <div class="p-6">
-            <div class="flex items-center gap-4 mb-6 pb-6 border-b">
-                <div class="w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center">
-                    {% icon "calendar" css="w-6 h-6" %}
-                </div>
-                <div>
-                    <h2 class="text-2xl font-bold">Match Calendar</h2>
-                    <p class="text-sm text-muted-foreground">View scheduled and past matches</p>
-                </div>
-            </div>
-
-            <!-- Calendar Navigation -->
-            <div class="flex items-center justify-between mb-6">
-                <a href="{% url 'pingpong:calendar' %}?month={{ prev_month.month }}&year={{ prev_month.year }}"
-                   class="inline-flex items-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors">
-                    {% icon "chevron-left" css="w-4 h-4" %}
-                    Previous
-                </a>
-                <h3 class="text-lg font-semibold">{{ current_date|date:"F Y" }}</h3>
-                <a href="{% url 'pingpong:calendar' %}?month={{ next_month.month }}&year={{ next_month.year }}"
-                   class="inline-flex items-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors">
-                    Next
-                    {% icon "chevron-right" css="w-4 h-4" %}
-                </a>
-            </div>
-
-            <!-- Calendar Grid -->
-            <div class="border rounded-lg overflow-hidden">
-                <div class="grid grid-cols-7 bg-muted/50">
-                    <div class="p-3 text-center text-sm font-medium border-r">Sun</div>
-                    <div class="p-3 text-center text-sm font-medium border-r">Mon</div>
-                    <div class="p-3 text-center text-sm font-medium border-r">Tue</div>
-                    <div class="p-3 text-center text-sm font-medium border-r">Wed</div>
-                    <div class="p-3 text-center text-sm font-medium border-r">Thu</div>
-                    <div class="p-3 text-center text-sm font-medium border-r">Fri</div>
-                    <div class="p-3 text-center text-sm font-medium">Sat</div>
-                </div>
-                <div class="grid grid-cols-7">
-                    {% for week in calendar_weeks %}
-                        {% for day in week %}
-                        <div class="min-h-[100px] p-2 border-r border-b {% if day.is_other_month %}bg-muted/20{% else %}bg-card{% endif %} {% if day.is_today %}ring-2 ring-primary ring-inset{% endif %}">
-                            <div class="text-sm {% if day.is_other_month %}text-muted-foreground{% else %}font-medium{% endif %} mb-2">
-                                {{ day.day }}
-                            </div>
-                            {% for match in day.matches %}
-                            {% if match.is_scheduled %}
-                            <a href="{% url 'pingpong:scheduled_match_detail' match.pk %}"
-                               class="block text-xs p-1 mb-1 rounded bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-                               title="Scheduled: {% if match.is_double %}{% for p in match.side1_players %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% endfor %} vs {% for p in match.side2_players %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ match.side1_label }} vs {{ match.side2_label }}{% endif %}">
-                                {% if match.is_double %}T1 vs T2{% else %}{{ match.side1_players.0.name|slice:":10" }} vs {{ match.side2_players.0.name|slice:":10" }}{% endif %}
-                            </a>
-                            {% else %}
-                            <a href="{% url 'pingpong:match_detail' match.pk %}"
-                               class="block text-xs p-1 mb-1 rounded bg-secondary hover:bg-secondary/80 transition-colors"
-                               title="{% if match.is_double %}{% for p in match.side1_players %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% endfor %} vs {% for p in match.side2_players %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}{{ match.side1_label }} vs {{ match.side2_label }}{% endif %}">
-                                {% if match.is_double %}T1 vs T2{% else %}{{ match.side1_players.0.name|slice:":10" }} vs {{ match.side2_players.0.name|slice:":10" }}{% endif %}
-                            </a>
-                            {% endif %}
-                            {% endfor %}
-                        </div>
-                        {% endfor %}
-                    {% endfor %}
-                </div>
-            </div>
-
-            <!-- Action Buttons -->
-            <div class="flex gap-3 justify-end mt-6 pt-6 border-t">
-                <a href="{% url 'pingpong:match_schedule' %}" 
-                   class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
-                    {% icon "calendar-plus" css="w-4 h-4" %}
-                    Schedule Match
-                </a>
-                <a href="{% url 'pingpong:match_add' %}" 
-                   class="inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors">
-                    {% icon "clipboard-list" css="w-4 h-4" %}
-                    Record Match
-                </a>
-            </div>
-        </div>
-    </div>
-
-    <!-- Upcoming Matches Section -->
+<div class="mx-auto max-w-7xl space-y-6 pt-2.5 lg:pt-0">
+  <section data-testid="coming-up">
+    {% include 'pingpong/_section.html' with title="Coming up" only %}
     {% if upcoming_matches %}
-    <div class="rounded-lg border bg-card p-6">
-        <div class="flex items-center gap-2 mb-4">
-            {% icon "calendar-check" css="w-5 h-5" %}
-            <h3 class="text-lg font-semibold">Upcoming Matches</h3>
-        </div>
-        <div class="space-y-3">
-            {% for match in upcoming_matches %}
-            <div class="block p-4 rounded-lg border bg-primary/5">
-                <div class="flex items-center justify-between">
-                    <div>
-                        {% if match.is_double %}
-                        <p class="font-medium">{{ match.side1_label }} vs {{ match.side2_label }}</p>
-                        <p class="text-xs text-muted-foreground">
-                            {% for p in match.side1_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %}
-                            vs
-                            {% for p in match.side2_players %}{{ p.name }}{% if not forloop.last %} & {% endif %}{% endfor %}
-                        </p>
-                        {% else %}
-                        <p class="font-medium">{{ match.side1_label }} vs {{ match.side2_label }}</p>
-                        {% endif %}
-                        <p class="text-sm text-muted-foreground">
-                            {{ match.scheduled_date|date:"F d, Y" }} at {{ match.scheduled_time|time:"H:i" }}
-                            {% if match.location %} - {{ match.location }}{% endif %}
-                        </p>
-                    </div>
-                    <span class="text-xs font-medium text-primary bg-primary/10 px-2 py-1 rounded">Scheduled</span>
-                </div>
-                {% if match.team1_win_pct is not None %}
-                <div class="mt-2" data-win-chance data-rating-system="{{ rating_system }}">
-                    <div class="flex justify-between text-xs text-muted-foreground mb-1">
-                        <span>{{ match.team1_win_pct }}%</span>
-                        <span>{{ match.team2_win_pct }}%</span>
-                    </div>
-                    <div class="flex h-1.5 rounded-full overflow-hidden">
-                        <div class="bg-primary" style="width: {{ match.team1_win_pct }}%"></div>
-                        <div class="bg-destructive" style="width: {{ match.team2_win_pct }}%"></div>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-            {% endfor %}
-        </div>
+    <div class="grid gap-2 lg:grid-cols-3">
+      {% for match in upcoming_matches %}
+      <a href="{% url 'pingpong:scheduled_match_detail' match.pk %}" class="surface flex" data-upcoming-match>
+        <span class="{% if match.viewer_side %}{{ match.other_player|hue }}{% else %}{{ match.first_player|hue }}{% endif %} hue-bar w-1"></span>
+        <span class="min-w-0 flex-1 break-words p-3">
+          <span class="block text-[15px] font-extrabold leading-tight">{{ match.heading }}</span>
+          <span class="mt-0.5 block text-[12px] font-semibold text-muted-foreground">
+            {{ match.scheduled_date|date:"D j M" }} · {{ match.scheduled_time|time:"H:i" }}{% if match.location %} · {{ match.location.name }}{% endif %}{% if match.partner %} · with {{ match.partner }}{% endif %}
+          </span>
+          {% if match.first_pct is not None %}
+          <span class="mt-2 block" data-win-chance data-rating-system="{{ rating_system }}">
+            <span class="flex h-1.5 gap-0.5" aria-hidden="true">
+              <span class="{{ match.first_player|hue }} hue-bar" style="width:{{ match.first_pct }}%"></span>
+              <span class="{{ match.other_player|hue }} hue-fill flex-1"></span>
+            </span>
+            <span class="mt-1 flex items-baseline justify-between gap-3 text-[12px] font-semibold text-muted-foreground">
+              <span>{% if match.viewer_side %}{% if match.partner %}Your side{% else %}You{% endif %}{% else %}<span class="sr-only">First side</span>{% endif %} <span class="n text-bone">{{ match.first_pct }}%</span></span>
+              <span>chance to win</span>
+              <span><span class="sr-only">{% if match.viewer_side %}Them{% else %}Second side{% endif %}</span> <span class="n text-bone">{{ match.other_pct }}%</span></span>
+            </span>
+          </span>
+          {% endif %}
+        </span>
+      </a>
+      {% endfor %}
     </div>
     {% else %}
-    <div class="rounded-lg border border-dashed border-muted-foreground/25 bg-muted/30 p-8 text-center">
-        {% icon "calendar" css="w-12 h-12 mx-auto mb-3 opacity-50" %}
-        <p class="text-sm text-muted-foreground mb-4">No upcoming matches</p>
-        <div class="flex gap-3 justify-center">
-            <a href="{% url 'pingpong:match_schedule' %}" 
-               class="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors">
-                {% icon "calendar-plus" css="w-4 h-4" %}
-                Schedule a Match
-            </a>
-            <a href="{% url 'pingpong:match_add' %}" 
-               class="inline-flex items-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors">
-                {% icon "clipboard-list" css="w-4 h-4" %}
-                Record a Match
-            </a>
-            <a href="{% url 'pingpong:match_list' %}" 
-               class="inline-flex items-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors">
-                {% icon "list" css="w-4 h-4" %}
-                View All Matches
-            </a>
-        </div>
+    <p class="text-[13.5px] font-semibold text-muted-foreground">Nothing planned yet.</p>
+    {% endif %}
+    <a href="{% url 'pingpong:match_schedule' %}" class="btn-paddle mt-3">Schedule a match</a>
+  </section>
+
+  <section id="month" class="scroll-mt-20" data-testid="month">
+    <div class="flex items-center justify-between gap-3">
+      {% if prev_month %}
+      <a href="{% url 'pingpong:calendar' %}?month={{ prev_month.month }}&amp;year={{ prev_month.year }}#month" class="flex h-11 w-11 flex-none items-center justify-center border border-court-edge" aria-label="Previous month, {{ prev_month|date:'F Y' }}">{% icon "chevron-left" size="md" %}</a>
+      {% else %}<span class="h-11 w-11 flex-none"></span>{% endif %}
+      <h2 class="min-w-0 text-title">{{ current_date|date:"F Y" }}</h2>
+      {% if next_month %}
+      <a href="{% url 'pingpong:calendar' %}?month={{ next_month.month }}&amp;year={{ next_month.year }}#month" class="flex h-11 w-11 flex-none items-center justify-center border border-court-edge" aria-label="Next month, {{ next_month|date:'F Y' }}">{% icon "chevron-right" size="md" %}</a>
+      {% else %}<span class="h-11 w-11 flex-none"></span>{% endif %}
     </div>
+    <span class="rule mb-3 mt-2"></span>
+
+    {% if not month_days %}
+    <p class="mb-3 text-[13.5px] font-semibold text-muted-foreground">No matches in {{ current_date|date:"F Y" }}.</p>
     {% endif %}
 
-    <!-- Help Card -->
-    <div class="rounded-lg border border-primary/20 bg-primary/5 p-4">
-        <div class="flex gap-3">
-            {% icon "info" css="w-5 h-5 text-primary flex-shrink-0" %}
-            <div>
-                <h3 class="font-semibold text-sm mb-1">Calendar Tips</h3>
-                <ul class="text-sm text-muted-foreground space-y-1 list-disc list-inside">
-                    <li>Click on any match to view details</li>
-                    <li>Scheduled matches appear in blue, completed matches in gray</li>
-                    <li>Navigate between months using the Previous/Next buttons</li>
-                </ul>
-            </div>
+    <ol class="divide-y divide-court-line lg:hidden" data-calendar="list">
+      {% for day in month_days %}
+      <li class="flex gap-3">
+        <h3 class="w-14 flex-none py-2.5 text-[12px] font-semibold text-muted-foreground"{% if day.is_today %} aria-current="date"{% endif %}><span class="n">{{ day.date|date:"D j" }}</span>{% if day.is_today %}<span class="block text-bone">Today</span>{% endif %}</h3>
+        <div class="min-w-0 flex-1 divide-y divide-court-line">
+          {% for match in day.matches %}{% include 'pingpong/_calendar_row.html' with match=match only %}{% endfor %}
         </div>
+      </li>
+      {% endfor %}
+    </ol>
+
+    <div class="hidden lg:block">
+      <table class="w-full table-fixed" data-calendar="grid">
+        <caption class="sr-only">Matches in {{ current_date|date:"F Y" }}</caption>
+        <thead>
+          <tr>
+            {% for day in calendar_weeks.0 %}
+            <th scope="col" class="label-cap border p-2 text-left"><span aria-hidden="true">{{ day.date|date:"D" }}</span><span class="sr-only">{{ day.date|date:"l" }}</span></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for week in calendar_weeks %}
+          <tr>
+            {% for day in week %}
+            <td class="h-20 border p-2 align-top {% if not day.is_other_month %}bg-court-raised{% endif %}"{% if day.is_today %} aria-current="date"{% endif %}>
+              <span class="n text-[13px] {% if day.is_other_month %}text-muted-foreground{% endif %}">{{ day.day }}</span>{% if day.is_today %} <span class="text-[12px] font-extrabold">Today</span>{% endif %}
+              {% for match in day.matches|slice:":2" %}{% include 'pingpong/_calendar_cell_match.html' with match=match only %}{% endfor %}
+              {% if day.matches|length > 2 %}
+              <details>
+                <summary class="flex min-h-[44px] items-center text-[12px] font-extrabold">{{ day.matches|slice:"2:"|length }} more</summary>
+                {% for match in day.matches|slice:"2:" %}{% include 'pingpong/_calendar_cell_match.html' with match=match only %}{% endfor %}
+              </details>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
+  </section>
 </div>
 {% endblock %}
