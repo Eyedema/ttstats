@@ -19,6 +19,9 @@ const CALENDAR_AUTH_FILE = path.join(__dirname, '.auth', 'calendar.json');
 // Three pages of old matches in every state (KAN-179).
 const HISTORY_AUTH_FILE = path.join(__dirname, '.auth', 'history.json');
 
+// The cups player (KAN-180): championships in a club of their own.
+const CUPS_AUTH_FILE = path.join(__dirname, '.auth', 'cups.json');
+
 async function authenticate(page, username, file) {
   await page.goto('/accounts/login/');
   await page.fill('input[name="username"]', username);
@@ -76,7 +79,14 @@ setup('authenticate the history user', async ({ browser }) => {
   await context.close();
 });
 
+setup('authenticate the cups player', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await authenticate(page, 'e2e-cups', CUPS_AUTH_FILE);
+  await context.close();
+});
+
 module.exports = {
   AUTH_FILE, SEASONS_AUTH_FILE, GLICKO_AUTH_FILE, PARTNER_AUTH_FILE, CALENDAR_AUTH_FILE,
-  HISTORY_AUTH_FILE,
+  HISTORY_AUTH_FILE, CUPS_AUTH_FILE,
 };

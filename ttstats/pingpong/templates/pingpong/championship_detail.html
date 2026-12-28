@@ -1,517 +1,288 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
+{% load humanize icon_tags player_tags %}
 
-{% block title %}{{ championship.name }} - Table Tennis Tracker{% endblock %}
-{% block nav_title %}{{ championship.name }}{% endblock %}
+{% block title %}{{ championship.name }} - TTStats{% endblock %}
+{% block nav_title %}Cup{% endblock %}
+
+{% comment %}
+One championship, in the order of what matters now: what it is and what you can
+do, your next match or the winner, the standings, every match by round, the
+matrix, who is in it.
+
+`#cup` is what registering and leaving swap: both are plain POST forms that
+redirect back here, and htmx takes this part out of the page it gets. Without
+script the browser just follows the redirect.
+
+Everything is arranged in `championships.py`. `waiting` results have a winner
+but are not in the standings until both sides confirm.
+{% endcomment %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% url 'pingpong:championship_list' %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline min-h-[44px]">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Championships
-        </a>
-    </div>
+<div id="cup" class="mx-auto max-w-3xl space-y-6">
+  {% if is_fragment %}{% include 'pingpong/_messages.html' %}{% endif %}
 
-    <!-- Championship Header -->
-    <div class="rounded-lg border bg-gradient-to-r from-primary to-primary/90 text-primary-foreground overflow-hidden">
-        <div class="p-4 md:p-6">
-            <div class="flex flex-col md:flex-row items-center md:items-start gap-4 md:gap-6">
-                <div class="w-20 h-20 md:w-24 md:h-24 rounded-full bg-bone/20 flex items-center justify-center ring-4 ring-bone/30 flex-shrink-0">
-                    {% icon "trophy" css="w-10 h-10 md:w-12 md:h-12" %}
-                </div>
-                
-                <div class="flex-1 text-center md:text-left">
-                    <h1 class="text-2xl md:text-3xl font-bold mb-2">{{ championship.name }}</h1>
-                    
-                    <div class="flex flex-wrap gap-2 justify-center md:justify-start mb-4">
-                        {% if championship.status == 'registration' %}
-                        <span class="inline-flex items-center rounded-md bg-success px-3 py-1 text-xs md:text-sm font-medium text-bone">
-                            Registration Open
-                        </span>
-                        {% elif championship.status == 'scheduled' %}
-                        <span class="inline-flex items-center rounded-md bg-warning px-3 py-1 text-xs md:text-sm font-medium text-bone">
-                            Scheduled
-                        </span>
-                        {% elif championship.status == 'in_progress' %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">
-                            In Progress
-                        </span>
-                        {% elif championship.status == 'completed' %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">
-                            Completed
-                        </span>
-                        {% endif %}
-                        
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">
-                            {{ championship.get_championship_type_display }}
-                        </span>
-                        
-                        {% if championship.is_public %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">
-                            Public
-                        </span>
-                        {% else %}
-                        <span class="inline-flex items-center rounded-md bg-bone/20 px-3 py-1 text-xs md:text-sm font-medium">
-                            Private
-                        </span>
-                        {% endif %}
-                    </div>
-                    
-                    {% if championship.description %}
-                    <div class="bg-bone/10 rounded-lg p-3 md:p-4 text-left">
-                        <p class="opacity-90 text-xs md:text-sm">{{ championship.description }}</p>
-                    </div>
-                    {% endif %}
-                </div>
-                
-                <!-- Quick Actions -->
-                <div class="flex flex-row md:flex-col gap-2 w-full md:w-auto">
-                    {% if can_edit %}
-                    <a href="{% url 'pingpong:championship_edit' championship.pk %}"
-                       class="flex-1 md:flex-none inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
-                        {% icon "pencil" css="w-4 h-4" %}
-                        Edit
-                    </a>
-                    {% endif %}
-                    {% if championship.status == 'registration' and can_edit and participants_count >= 2 %}
-                    <form method="post" action="{% url 'pingpong:championship_start' championship.pk %}" class="flex-1 md:flex-none">
-                        {% csrf_token %}
-                        <button type="submit" class="w-full inline-flex items-center justify-center gap-2 rounded-md border-2 border-bone/30 bg-bone/10 px-4 py-2.5 text-sm font-medium hover:bg-bone/20 transition-colors min-h-[44px]">
-                            {% icon "play" css="w-4 h-4" %}
-                            Start Championship
-                        </button>
-                    </form>
-                    {% endif %}
-                </div>
-            </div>
-        </div>
-    </div>
+  <div>
+    <a href="{% url 'pingpong:championship_list' %}" class="mb-3 inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+      {% icon "arrow-left" size="sm" %}
+      All cups
+    </a>
 
-    <!-- Championship Info Cards -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Start Date</p>
-                    <p class="text-lg md:text-xl font-bold mt-1">{{ championship.start_date|date:"M d, Y" }}</p>
-                </div>
-                {% icon "calendar" css="w-6 h-6 md:w-8 md:h-8 text-primary flex-shrink-0" %}
-            </div>
-        </div>
-        
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Participants</p>
-                    <p class="text-lg md:text-xl font-bold mt-1">{{ participants_count }}/{{ championship.max_participants }}</p>
-                </div>
-                {% icon "users" css="w-6 h-6 md:w-8 md:h-8 text-primary flex-shrink-0" %}
-            </div>
-        </div>
-        
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Scheduled</p>
-                    <p class="text-lg md:text-xl font-bold mt-1">{{ total_scheduled }}</p>
-                    <p class="text-xs text-muted-foreground mt-1">Matches</p>
-                </div>
-                {% icon "clock" css="w-6 h-6 md:w-8 md:h-8 text-warning flex-shrink-0" %}
-            </div>
-        </div>
-        
-        <div class="rounded-lg border bg-card p-4 md:p-6">
-            <div class="flex items-center justify-between">
-                <div>
-                    <p class="text-xs md:text-sm font-medium text-muted-foreground">Completed</p>
-                    <p class="text-lg md:text-xl font-bold text-success mt-1">{{ completed_count }}</p>
-                    <p class="text-xs text-muted-foreground mt-1">Matches</p>
-                </div>
-                {% icon "check" css="w-6 h-6 md:w-8 md:h-8 text-success flex-shrink-0" %}
-            </div>
-        </div>
-    </div>
+    <header class="border-b-2 border-court-line pb-4">
+      <h1 class="break-words text-title">{{ championship.name }}</h1>
+      <p class="mt-1 text-heading" data-cup-status>{{ status_text }}</p>
+      <p class="mt-1 text-[13px] font-semibold text-muted-foreground">
+        {% include 'pingpong/_championship_dates.html' with championship=championship only %} · {% include 'pingpong/_championship_size.html' with championship=championship count=participants_count only %}
+      </p>
 
-    <!-- Registration Section (if open) -->
-    {% if championship.is_registration_open %}
-    <div id="register" class="rounded-lg border border-success/20 bg-success/5 p-4 md:p-6">
-        <h3 class="text-lg font-semibold mb-4 flex items-center gap-2">
-            {% icon "user-plus" css="w-5 h-5 text-success" %}
-            Registration Open
-        </h3>
-        
+      {% comment %}
+      One red button: entering if you can, else starting it. The rest is
+      outlined.
+      {% endcomment %}
+      {% if championship.is_registration_open or my_entry and championship.status == 'registration' %}
+      <div id="register" class="mt-4 scroll-mt-20">
         {% if can_register %}
-        <form method="post" action="{% url 'pingpong:championship_register' championship.pk %}" class="space-y-4">
-            {% csrf_token %}
-            {% if needs_partner %}
-            <div class="space-y-2">
-                <label class="text-sm font-medium">Choose Your Partner</label>
-                <select name="partner" required class="flex h-12 w-full rounded-md border border-input bg-card px-3 py-2 text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-ring">
-                    <option value="">Choose a partner...</option>
-                    {% for partner in available_partners %}
-                    <option value="{{ partner.pk }}">{{ partner }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            {% endif %}
-            <button type="submit" class="inline-flex items-center justify-center gap-2 rounded-md bg-success px-4 py-2 text-sm font-medium text-bone hover:bg-success/90 transition-colors min-h-[44px]">
-                {% icon "check" css="w-4 h-4" %}
-                Register for Championship
-            </button>
+        <form method="post" action="{% url 'pingpong:championship_register' championship.pk %}" class="space-y-3"
+              hx-post="{% url 'pingpong:championship_register' championship.pk %}" hx-target="#cup" hx-select="#cup" hx-swap="outerHTML">
+          {% csrf_token %}
+          {% if partner_form %}{% include 'pingpong/_field.html' with field=partner_form.partner %}{% endif %}
+          <button type="submit" id="cup-entry-button" class="btn-paddle min-h-[52px] w-full">Register</button>
         </form>
+        {% elif my_entry %}
+        <div class="surface flex items-stretch">
+          {% include 'pingpong/_entry_bars.html' with players=my_entry.cached_players only %}
+          <div class="flex min-w-0 flex-1 items-center justify-between gap-3 p-3">
+            <p class="min-w-0">
+              <span class="block text-[15px] font-extrabold leading-tight">You’re in</span>
+              {% if championship.championship_type == 'doubles' %}<span class="block break-words text-[12.5px] font-semibold text-muted-foreground">{{ my_entry.cached_label }}</span>{% endif %}
+            </p>
+            <form method="post" action="{% url 'pingpong:championship_unregister' championship.pk %}" class="flex-none"
+                  hx-post="{% url 'pingpong:championship_unregister' championship.pk %}" hx-target="#cup" hx-select="#cup" hx-swap="outerHTML">
+              {% csrf_token %}
+              <button type="submit" id="cup-entry-button" class="btn-ghost">Leave</button>
+            </form>
+          </div>
+        </div>
         {% elif championship.is_full %}
-        <div class="flex items-center gap-2 text-warning">
-            {% icon "circle-alert" css="w-5 h-5" %}
-            <p class="text-sm font-medium">Championship is full</p>
-        </div>
+        <p class="text-[13px] font-semibold text-muted-foreground">This cup is full.</p>
         {% else %}
-        <div class="flex items-center gap-2 text-muted-foreground">
-            {% icon "info" css="w-5 h-5" %}
-            <p class="text-sm">You don't have an eligible team to register</p>
-        </div>
+        <p class="text-[13px] font-semibold text-muted-foreground">You need a player profile to enter.</p>
         {% endif %}
-        
-        {% if championship.registration_deadline %}
-        <p class="text-xs text-muted-foreground mt-4">
-            Registration closes on {{ championship.registration_deadline|date:"F d, Y" }}
-        </p>
+      </div>
+      {% endif %}
+
+      {% if can_edit %}
+      <div class="mt-3 space-y-2">
+        {% if can_start %}
+        <form method="post" action="{% url 'pingpong:championship_start' championship.pk %}">
+          {% csrf_token %}
+          <button type="submit" class="{% if can_register %}btn-ghost{% else %}btn-paddle{% endif %} w-full">Close registration and start</button>
+        </form>
         {% endif %}
+        <a href="{% url 'pingpong:championship_edit' championship.pk %}" class="btn-ghost w-full">
+          {% icon "pencil" size="sm" %}
+          Edit
+        </a>
+      </div>
+      {% endif %}
+    </header>
+  </div>
+
+  {% if winner %}
+  <section class="surface-raised flex items-stretch" data-winner>
+    {% include 'pingpong/_entry_bars.html' with players=winner.cached_players only %}
+    <div class="min-w-0 flex-1 p-3">
+      <h2 class="label-cap">Winner</h2>
+      <p class="mt-1 break-words text-title">{{ winner.cached_label }}</p>
+      {% if my_position %}<p class="mt-1 text-[13px] font-semibold text-muted-foreground">You finished {{ my_position|ordinal }} of {{ participants_count }}.</p>{% endif %}
     </div>
+  </section>
+  {% endif %}
+
+  {% if my_next %}
+  <section class="surface-raised flex items-stretch" data-next-match>
+    {% include 'pingpong/_entry_bars.html' with players=my_next.opponents only %}
+    <div class="min-w-0 flex-1 p-3">
+      <h2 class="label-cap">Your next match</h2>
+      <p class="mt-1 break-words text-heading">vs {{ my_next.opponent_label }}</p>
+      <p class="mt-0.5 text-[12.5px] font-semibold text-muted-foreground">{{ my_next.scheduled_date|date:"D j M" }} · {{ my_next.scheduled_time|time:"H:i" }}{% if my_next.location %} · {{ my_next.location.name }}{% endif %}</p>
+      {% if my_next.can_record %}
+      <a href="{% url 'pingpong:scheduled_match_convert' my_next.pk %}" class="btn-paddle mt-3 w-full">Record result</a>
+      {% elif my_next.result %}
+      <a href="{% url 'pingpong:match_detail' my_next.result.pk %}" class="btn-paddle mt-3 w-full">Continue the match</a>
+      {% endif %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if total_scheduled and championship.status != 'completed' %}
+  <section data-progress>
+    <p class="flex items-baseline justify-between gap-3">
+      <span class="text-heading">{{ played_count }} of {{ total_scheduled }} played</span>
+      {% if my_position %}<span class="text-[13px] font-semibold text-muted-foreground">You’re {{ my_position|ordinal }}</span>{% endif %}
+    </p>
+    <span class="mt-2 flex h-2 bg-court-line" aria-hidden="true"><span class="bg-bone" style="width:{% widthratio played_count total_scheduled 100 %}%"></span></span>
+    {% if waiting_count %}
+    <p class="mt-2 text-[12.5px] font-semibold text-muted-foreground">{{ waiting_count }} result{{ waiting_count|pluralize }} {{ waiting_count|pluralize:"is,are" }} waiting to be confirmed, so not in the standings yet.</p>
     {% endif %}
+  </section>
+  {% endif %}
 
-    <!-- Standings Table -->
-    {% if standings %}
-    <div class="rounded-lg border bg-card overflow-hidden">
-        <div class="border-b p-4 md:p-6 bg-muted/50">
-            <h2 class="text-lg md:text-xl font-semibold">Standings</h2>
-            <p class="text-xs md:text-sm text-muted-foreground mt-1">Championship leaderboard</p>
-        </div>
-        
-        <!-- Desktop Table -->
-        <div class="hidden lg:block overflow-x-auto">
-            <table class="w-full">
-                <thead class="border-b bg-muted/50">
-                    <tr>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Pos</th>
-                        <th class="px-6 py-3 text-left text-xs font-medium text-muted-foreground uppercase tracking-wider">Team</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">Played</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">W</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">L</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">GF</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">GA</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">GD</th>
-                        <th class="px-6 py-3 text-center text-xs font-medium text-muted-foreground uppercase tracking-wider">Pts</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y">
-                    {% for entry in standings %}
-                    <tr class="hover:bg-muted/50 {% if forloop.counter <= 3 %}bg-success/5{% endif %}">
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="flex items-center">
-                                {% if forloop.counter == 1 %}
-                                <span class="text-2xl">🥇</span>
-                                {% elif forloop.counter == 2 %}
-                                <span class="text-2xl" style="filter: grayscale(0.3);">🥈</span>
-                                {% elif forloop.counter == 3 %}
-                                <span class="text-2xl" style="filter: brightness(0.8);">🥉</span>
-                                {% else %}
-                                <span class="text-lg font-semibold text-muted-foreground ml-2">{{ forloop.counter }}</span>
-                                {% endif %}
-                            </div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap">
-                            <div class="font-medium">{{ entry.entry }}</div>
-                            <div class="text-xs text-muted-foreground">
-                                {% for player in entry.entry.players %}
-                                    {{ player.name }}{% if not forloop.last %}, {% endif %}
-                                {% endfor %}
-                            </div>
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center">{{ entry.played }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center text-success font-semibold">{{ entry.wins }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center text-destructive font-semibold">{{ entry.losses }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center">{{ entry.games_won }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center">{{ entry.games_lost }}</td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center {% if entry.game_difference > 0 %}text-success{% elif entry.game_difference < 0 %}text-destructive{% endif %}">
-                            {% if entry.game_difference > 0 %}+{% endif %}{{ entry.game_difference }}
-                        </td>
-                        <td class="px-6 py-4 whitespace-nowrap text-center">
-                            <span class="inline-flex items-center rounded-md bg-primary/10 px-2.5 py-1 text-sm font-bold text-primary">
-                                {{ entry.points }}
-                            </span>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        
-        <!-- Mobile Cards -->
-        <div class="lg:hidden divide-y">
-            {% for entry in standings %}
-            <div class="p-4 {% if forloop.counter <= 3 %}bg-success/5{% endif %}">
-                <div class="flex items-start gap-3 mb-3">
-                    <div class="flex-shrink-0 w-10 h-10 flex items-center justify-center">
-                        {% if forloop.counter == 1 %}
-                        <span class="text-2xl">🥇</span>
-                        {% elif forloop.counter == 2 %}
-                        <span class="text-2xl">🥈</span>
-                        {% elif forloop.counter == 3 %}
-                        <span class="text-2xl">🥉</span>
-                        {% else %}
-                        <div class="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
-                            <span class="text-sm font-bold text-muted-foreground">{{ forloop.counter }}</span>
-                        </div>
-                        {% endif %}
-                    </div>
-                    <div class="flex-1">
-                        <div class="font-semibold">{{ entry.entry }}</div>
-                        <div class="text-xs text-muted-foreground">
-                            {% for player in entry.entry.players %}
-                                {{ player.name }}{% if not forloop.last %}, {% endif %}
-                            {% endfor %}
-                        </div>
-                    </div>
-                    <div class="text-right">
-                        <div class="text-xl font-bold text-primary">{{ entry.points }}</div>
-                        <div class="text-xs text-muted-foreground">Points</div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-4 gap-2 text-center text-sm">
-                    <div>
-                        <div class="text-xs text-muted-foreground">Played</div>
-                        <div class="font-semibold">{{ entry.played }}</div>
-                    </div>
-                    <div>
-                        <div class="text-xs text-success">Wins</div>
-                        <div class="font-semibold text-success">{{ entry.wins }}</div>
-                    </div>
-                    <div>
-                        <div class="text-xs text-destructive">Losses</div>
-                        <div class="font-semibold text-destructive">{{ entry.losses }}</div>
-                    </div>
-                    <div>
-                        <div class="text-xs text-muted-foreground">GD</div>
-                        <div class="font-semibold {% if entry.game_difference > 0 %}text-success{% elif entry.game_difference < 0 %}text-destructive{% endif %}">
-                            {% if entry.game_difference > 0 %}+{% endif %}{{ entry.game_difference }}
-                        </div>
-                    </div>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Results Matrix -->
-    {% if matrix_rows %}
-    <div class="rounded-lg border bg-card overflow-hidden">
-        <div class="border-b p-4 md:p-6 bg-muted/50">
-            <h2 class="text-lg md:text-xl font-semibold">Results Matrix</h2>
-            <p class="text-xs md:text-sm text-muted-foreground mt-1">Head-to-head results between participants</p>
-        </div>
-        <div class="p-4 md:p-6 overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead>
-                    <tr>
-                        <th class="p-2 text-left font-medium text-muted-foreground"></th>
-                        {% for row in matrix_rows %}
-                        <th class="p-2 text-center font-medium text-muted-foreground min-w-[60px]">
-                            <span class="text-xs">{{ row.display_name|truncatechars:12 }}</span>
-                        </th>
-                        {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for row in matrix_rows %}
-                    <tr class="border-t border-border">
-                        <td class="p-2 font-medium whitespace-nowrap">{{ row.display_name|truncatechars:16 }}</td>
-                        {% for cell in row.cells %}
-                        <td class="p-2 text-center">
-                            {% if cell.self %}
-                            <span class="inline-block w-full bg-muted rounded px-2 py-1 text-muted-foreground">—</span>
-                            {% elif cell.pending %}
-                            <span class="text-muted-foreground text-xs">—</span>
-                            {% elif cell.won %}
-                            <a href="{% url 'pingpong:match_detail' cell.match_pk %}"
-                               class="inline-block rounded px-2 py-1 bg-success/10 text-success dark:bg-success/10 dark:text-success font-medium hover:underline">
-                                {{ cell.score }}
-                            </a>
-                            {% else %}
-                            <a href="{% url 'pingpong:match_detail' cell.match_pk %}"
-                               class="inline-block rounded px-2 py-1 bg-destructive/10 text-destructive dark:bg-destructive/10 dark:text-destructive font-medium hover:underline">
-                                {{ cell.score }}
-                            </a>
-                            {% endif %}
-                        </td>
-                        {% endfor %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <div class="border-t px-4 py-3 md:px-6">
-            <p class="text-xs text-muted-foreground">Rows show results from that team's perspective. Green = win, Red = loss.</p>
-        </div>
-    </div>
-    {% endif %}
-
-    <!-- Participants List -->
-    <div class="rounded-lg border bg-card overflow-hidden">
-        <div class="border-b p-4 md:p-6">
-            <h2 class="text-lg md:text-xl font-semibold">Participants ({{ participants_count }})</h2>
-        </div>
-        <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-3">
-            {% for entry in championship.entries.all %}
-            <div class="flex items-center gap-3 p-3 rounded-lg border hover:bg-muted/50">
-                <div class="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-semibold flex-shrink-0">
-                    {{ entry|stringformat:"s"|slice:":1"|upper }}
-                </div>
-                <div class="flex-1 min-w-0">
-                    <div class="font-medium truncate">{{ entry }}</div>
-                    <div class="text-xs text-muted-foreground truncate">
-                        {% for player in entry.players %}
-                            {{ player.name }}{% if not forloop.last %}, {% endif %}
-                        {% endfor %}
-                    </div>
-                </div>
-                {% if championship.status == 'registration' and user.player in entry.players %}
-                <form method="post" action="{% url 'pingpong:championship_unregister' championship.pk %}">
-                    {% csrf_token %}
-                    <button type="submit" class="text-xs text-destructive hover:underline">
-                        Unregister
-                    </button>
-                </form>
-                {% endif %}
-            </div>
-            {% empty %}
-            <div class="col-span-2 text-center py-8 text-muted-foreground">
-                No participants yet
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-
-    <!-- Schedule & Progress -->
-    {% if scheduled_matches %}
-    <div class="rounded-lg border bg-card overflow-hidden">
-        <div class="border-b p-4 md:p-6">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div>
-                    <h2 class="text-lg md:text-xl font-semibold">Schedule</h2>
-                    <p class="text-xs md:text-sm text-muted-foreground mt-1">{{ converted_count }} of {{ total_scheduled }} matches completed</p>
-                </div>
-            </div>
-            {% if total_scheduled > 0 %}
-            <div class="mt-3">
-                <div class="w-full bg-muted rounded-full h-2.5">
-                    <div class="bg-primary h-2.5 rounded-full transition-all" style="width: {{ progress_pct }}%"></div>
-                </div>
-            </div>
-            {% endif %}
-        </div>
-
-        {% for round_num, round_matches in grouped_scheduled_matches %}
-        <div>
-            <div class="px-4 py-2 bg-muted/30 border-b">
-                <h3 class="text-sm font-semibold text-muted-foreground">
-                    {% if round_num > 0 %}Round {{ round_num }}{% else %}Unscheduled{% endif %}
-                    &middot; {{ round_matches.0.scheduled_date|date:"M d, Y" }}
-                </h3>
-            </div>
-            <div class="divide-y">
-                {% for match in round_matches %}
-                <div class="p-4 hover:bg-muted/50">
-                    <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                        <div class="flex-1">
-                            <div class="text-xs text-muted-foreground mb-1">
-                                {{ match.scheduled_time|time:"H:i" }}
-                                {% if match.location %}&middot; {{ match.location.name }}{% endif %}
-                            </div>
-                            <div class="font-semibold">
-                                {{ match.side1_label }} <span class="text-muted-foreground">vs</span> {{ match.side2_label }}
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            {% if match.is_converted %}
-                                <span class="inline-flex items-center rounded-md bg-success/10 px-2 py-1 text-xs font-medium text-success">
-                                    Played
-                                </span>
-                                <a href="{% url 'pingpong:match_detail' match.match.pk %}"
-                                   class="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium hover:bg-secondary rounded-md transition-colors border">
-                                    View Result
-                                </a>
-                            {% else %}
-                                <a href="{% url 'pingpong:scheduled_match_convert' match.pk %}"
-                                   class="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium bg-primary text-primary-foreground hover:bg-primary/90 rounded-md transition-colors">
-                                    {% icon "plus" css="w-3 h-3" %}
-                                    Record Result
-                                </a>
-                                {% if can_edit %}
-                                <a href="{% url 'pingpong:scheduled_match_edit' match.pk %}"
-                                   class="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium hover:bg-secondary rounded-md transition-colors border">
-                                    {% icon "pencil" css="w-3 h-3" %}
-                                    Edit
-                                </a>
-                                {% endif %}
-                            {% endif %}
-                        </div>
-                    </div>
-                </div>
-                {% endfor %}
-            </div>
-        </div>
+  {% if has_standings %}
+  <section>
+    {% include 'pingpong/_section.html' with title="Standings" only %}
+    <table class="w-full table-fixed" data-standings>
+      <thead>
+        <tr class="border-b border-court-line text-[11px] font-extrabold uppercase text-muted-foreground">
+          <th scope="col" class="w-12 p-0 pb-1"><span class="sr-only">Position</span></th>
+          <th scope="col" class="p-0 pb-1 text-left">{% if championship.championship_type == 'doubles' %}Team{% else %}Player{% endif %}</th>
+          <th scope="col" class="w-8 p-0 pb-1"><span aria-hidden="true">P</span><span class="sr-only">Played</span></th>
+          <th scope="col" class="w-8 p-0 pb-1"><span aria-hidden="true">W</span><span class="sr-only">Won</span></th>
+          <th scope="col" class="w-8 p-0 pb-1"><span aria-hidden="true">L</span><span class="sr-only">Lost</span></th>
+          <th scope="col" class="hidden w-20 p-0 pb-1 md:table-cell">Games</th>
+          <th scope="col" class="hidden w-14 p-0 pb-1 md:table-cell"><span aria-hidden="true">+/−</span><span class="sr-only">Game difference</span></th>
+          <th scope="col" class="w-12 p-0 pb-1 pr-2 text-right"><span aria-hidden="true">Pts</span><span class="sr-only">Points</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in standings %}
+        {% with players=row.entry.cached_players %}
+        <tr class="border-b border-court-line text-center {% if forloop.counter <= 3 %}bg-court-raised{% endif %}" data-standing-row>
+          <td class="relative h-14 p-0">
+            <span class="absolute inset-y-0 left-0 flex w-1.5 flex-col" aria-hidden="true">{% for player in players %}<span class="{{ player|hue }} hue-bar flex-1"></span>{% empty %}<span class="hue-bar flex-1"></span>{% endfor %}</span>
+            <span class="n pl-1.5 text-[22px] {% if forloop.counter > 3 %}text-muted-foreground{% endif %}">{{ forloop.counter }}</span>
+          </td>
+          <th scope="row" class="relative break-words p-0 py-2 pr-2 text-left text-[15px] font-extrabold leading-tight">
+            {% if players|length == 1 and not row.entry.display_name %}{% player_link players.0 css="after:absolute after:inset-0 after:content-['']" %}{% else %}{{ row.entry.cached_label }}{% endif %}
+          </th>
+          <td class="n p-0 text-[15px]">{{ row.played }}</td>
+          <td class="n p-0 text-[15px]">{{ row.wins }}</td>
+          <td class="n p-0 text-[15px]">{{ row.losses }}</td>
+          <td class="n hidden p-0 text-[15px] md:table-cell">{{ row.games_won }}–{{ row.games_lost }}</td>
+          <td class="n hidden p-0 text-[15px] md:table-cell">{% if row.game_difference > 0 %}+{{ row.game_difference }}{% elif row.game_difference < 0 %}−{{ row.game_difference|cut:"-" }}{% else %}0{% endif %}</td>
+          <td class="n p-0 pr-2 text-right text-[20px]">{{ row.points }}</td>
+        </tr>
+        {% endwith %}
         {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% endif %}
+
+  {% if rounds or other_matches %}
+  <section>
+    {% include 'pingpong/_section.html' with title="Schedule and results" only %}
+    {% for round in rounds %}
+    <details class="border-b border-court-line" data-round="{{ round.number }}"{% if round.is_open %} open{% endif %}>
+      <summary class="flex min-h-[44px] cursor-pointer list-none items-center gap-2 py-2">
+        {% icon "chevron-down" size="sm" css="flex-none text-muted-foreground" %}
+        <h3 class="min-w-0 flex-1 text-[13px] font-extrabold">{% if round.number %}Round {{ round.number }}{% else %}No round{% endif %}<span class="font-semibold text-muted-foreground"> · {% if round.many_dates %}from {% endif %}{{ round.date|date:"j M" }}</span></h3>
+        <span class="flex-none text-[12px] font-semibold text-muted-foreground">{{ round.played }} of {{ round.fixtures|length }} played</span>
+      </summary>
+      <div class="divide-y divide-court-line border-t border-court-line">
+        {% for fixture in round.fixtures %}
+        {% if fixture.result and can_open_matches %}
+        {% include 'pingpong/_championship_result.html' with match=fixture.result only %}
+        {% elif fixture.result %}
+        {% include 'pingpong/_championship_fixture.html' with side1=fixture.result.cached_side1_label side2=fixture.result.cached_side2_label date=fixture.result.date_played result=fixture.result only %}
+        {% else %}
+        {% if fixture.can_record %}{% url 'pingpong:scheduled_match_convert' fixture.pk as record_url %}{% else %}{% firstof '' as record_url %}{% endif %}
+        {% if can_edit and not fixture.match_id %}{% url 'pingpong:scheduled_match_edit' fixture.pk as edit_url %}{% else %}{% firstof '' as edit_url %}{% endif %}
+        {% include 'pingpong/_championship_fixture.html' with side1=fixture.cached_side1_label side2=fixture.cached_side2_label date=fixture.scheduled_date time=fixture.scheduled_time location=fixture.location.name record_url=record_url edit_url=edit_url only %}
+        {% endif %}
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+    {% if other_matches %}
+    {% if rounds %}<h3 class="mt-4 text-[13px] font-extrabold">Other matches</h3>{% else %}<h3 class="text-[13px] font-extrabold">Other matches</h3>{% endif %}
+    <div class="divide-y divide-court-line">
+      {% for match in other_matches %}
+      {% if can_open_matches %}
+      {% include 'pingpong/_championship_result.html' with match=match only %}
+      {% else %}
+      {% include 'pingpong/_championship_fixture.html' with side1=match.cached_side1_label side2=match.cached_side2_label date=match.date_played result=match only %}
+      {% endif %}
+      {% endfor %}
     </div>
     {% endif %}
+  </section>
+  {% endif %}
 
-    <!-- Completed Matches -->
-    {% if completed_matches %}
-    <div class="rounded-lg border bg-card overflow-hidden">
-        <div class="border-b p-4 md:p-6">
-            <h2 class="text-lg md:text-xl font-semibold">Completed Matches</h2>
-            <p class="text-xs md:text-sm text-muted-foreground mt-1">Match results</p>
-        </div>
-        <div class="divide-y">
-            {% for match in completed_matches %}
-            <div class="p-4 hover:bg-muted/50">
-                <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-                    <div class="flex-1">
-                        <div class="text-xs text-muted-foreground mb-1">
-                            {{ match.date_played|date:"M d, Y" }}
-                        </div>
-                        <div class="flex items-center gap-3 flex-wrap">
-                            <div class="font-semibold {% if match.winner_side == 1 %}text-success{% endif %}">
-                                {{ match.side1_label }}
-                            </div>
-                            <div class="flex items-center gap-2">
-                                <span class="inline-flex items-center rounded-md px-3 py-1 text-base font-bold {% if match.winner_side == 1 %}bg-success/10 text-success{% else %}bg-muted{% endif %}">
-                                    {{ match.team1_score }}
-                                </span>
-                                <span class="text-muted-foreground font-bold">-</span>
-                                <span class="inline-flex items-center rounded-md px-3 py-1 text-base font-bold {% if match.winner_side == 2 %}bg-success/10 text-success{% else %}bg-muted{% endif %}">
-                                    {{ match.team2_score }}
-                                </span>
-                            </div>
-                            <div class="font-semibold {% if match.winner_side == 2 %}text-success{% endif %}">
-                                {{ match.side2_label }}
-                            </div>
-                        </div>
-                    </div>
-                    <a href="{% url 'pingpong:match_detail' match.pk %}" 
-                       class="inline-flex items-center justify-center gap-1 px-3 py-2 text-sm font-medium hover:bg-secondary rounded-md transition-colors border min-h-[44px]">
-                        View Details
-                        {% icon "arrow-right" css="w-4 h-4" %}
-                    </a>
-                </div>
-            </div>
+  {% comment %}
+  Wider than a phone from about five entrants on, so it scrolls in its own box
+  and says so. The names stay put at the left.
+  {% endcomment %}
+  {% if has_results and matrix_rows %}
+  <section>
+    {% include 'pingpong/_section.html' with title="Who beat whom" only %}
+    <p class="mb-3 text-[12.5px] font-semibold leading-relaxed text-muted-foreground">
+      Read along a row: that {% if championship.championship_type == 'doubles' %}team{% else %}player{% endif %}’s games come first, and a win is bold. Everyone meets twice; the other match is in the opponent’s row.
+      {% if matrix_rows|length > 4 %}<span class="mt-1 block text-bone {% if matrix_rows|length <= 9 %}md:hidden{% endif %}" data-matrix-hint>Scroll the table sideways to see everyone →</span>{% endif %}
+    </p>
+    <div class="relative overflow-x-auto border border-court-line" tabindex="0" role="region" aria-label="Who beat whom, scrolls sideways" data-matrix>
+      <table class="text-[12px]">
+        <thead>
+          <tr>
+            <th class="sticky left-0 bg-court p-0"><span class="sr-only">Name</span></th>
+            {% for row in matrix_rows %}
+            <th scope="col" class="p-0 px-1 py-2 font-extrabold text-muted-foreground"><span class="block w-14 truncate">{{ row.display_name }}</span></th>
             {% endfor %}
-        </div>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in matrix_rows %}
+          <tr class="border-t border-court-line">
+            <th scope="row" class="sticky left-0 border-r border-court-line bg-court p-0 text-left font-extrabold">
+              <span class="flex h-11 w-24 items-stretch gap-2">{% include 'pingpong/_entry_bars.html' with players=row.entry.cached_players only %}<span class="min-w-0 flex-1 self-center truncate">{{ row.display_name }}</span></span>
+            </th>
+            {% for cell in row.cells %}
+            <td class="p-0 text-center{% if cell.self %} bg-court-line{% endif %}">
+              {% if cell.self %}
+              {% elif cell.pending %}<span class="text-muted-foreground" aria-hidden="true">·</span><span class="sr-only">Not played</span>
+              {% elif can_open_matches %}<a href="{% url 'pingpong:match_detail' cell.match_pk %}" class="n flex h-11 items-center justify-center text-[15px] {% if not cell.won %}text-muted-foreground{% endif %}">{{ cell.own }}–{{ cell.theirs }}<span class="sr-only">, {% if cell.won %}won{% else %}lost{% endif %}</span></a>
+              {% else %}<span class="n text-[15px] {% if not cell.won %}text-muted-foreground{% endif %}">{{ cell.own }}–{{ cell.theirs }}<span class="sr-only">, {% if cell.won %}won{% else %}lost{% endif %}</span></span>{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
-    {% endif %}
+  </section>
+  {% endif %}
 
+  <section data-participants>
+    {% if championship.championship_type == 'doubles' %}{% include 'pingpong/_section.html' with title="Teams" only %}{% else %}{% include 'pingpong/_section.html' with title="Players" only %}{% endif %}
+    {% if entries %}
+    <ul class="divide-y divide-court-line">
+      {% for entry in entries %}
+      <li class="py-1" data-entry>
+        {% if entry.display_name %}<p class="pt-2 break-words text-[15px] font-extrabold">{{ entry.display_name }}</p>{% endif %}
+        {% for player in entry.cached_players %}
+        <div class="flex items-center gap-3 py-1">
+          {% include 'pingpong/_player_tile.html' with player=player only %}
+          {% player_link player css="flex min-h-[44px] min-w-0 flex-1 items-center break-words text-[15px] font-extrabold" %}
+        </div>
+        {% empty %}
+        <p class="flex min-h-[44px] items-center text-[15px] font-semibold text-muted-foreground">Unknown player</p>
+        {% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-[13px] font-semibold text-muted-foreground">Nobody has entered yet.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    {% include 'pingpong/_section.html' with title="Details" only %}
+    {% if championship.description %}<div class="mb-3 space-y-2 break-words text-sm">{{ championship.description|linebreaks }}</div>{% endif %}
+    <p class="text-[13px] font-semibold leading-relaxed text-muted-foreground">
+      {% if championship.championship_type == 'doubles' %}Doubles{% else %}Singles{% endif %}, everyone plays everyone twice, 3 points for a win.
+      {% if championship.is_public %}Open to the whole club.{% else %}Private: the rest of the club can’t see it.{% endif %}
+      {% if championship.location %}Played at {{ championship.location.name }}.{% endif %}
+      {% if championship.created_by %}Created by {{ championship.created_by }}.{% endif %}
+    </p>
+  </section>
 </div>
 {% endblock %}

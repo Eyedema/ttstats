@@ -47,13 +47,13 @@ logger = logging.getLogger(__name__)
 
 from ttstats.middleware import get_current_club
 
-from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings, seasons
+from . import championships, live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings, seasons
 from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
-    ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
+    ChampionshipCreateForm, ChampionshipEditForm, ChampionshipFilterForm, ChampionshipPartnerForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
 from .managers import scope_to_active_club
-from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, format_side_label, NotificationKind, NotificationPreference, PushSubscription
+from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, awaiting_confirmation, format_side_label, NotificationKind, NotificationPreference, PushSubscription
 from .emails import send_scheduled_match_email, send_passkey_deleted_email
 from .services import confirm_as_participant, confirm_finisher, create_live_match, create_rematch, set_match_sides, set_scheduled_match_sides
 
@@ -2803,19 +2803,14 @@ class ChampionshipListView(LoginRequiredMixin, ListView):
     paginate_by = 10
 
     def get_queryset(self):
-        user = self.request.user
+        self.filter_form = ChampionshipFilterForm(self.request.GET)
+        status_filter = self.filter_form.data["status"]
+        participation_filter = self.filter_form.data["participation"]
+        player = getattr(self.request.user, "player", None)
 
-        # Get filter parameters
-        status_filter = self.request.GET.get('status', 'all')
-        participation_filter = self.request.GET.get('participation', 'all')
+        # The manager handles visibility.
+        queryset = Championship.objects.prefetch_related(championships.entries_prefetch())
 
-        queryset = Championship.objects.select_related(
-            'created_by', 'location'
-        ).prefetch_related(
-            'entries__members__player'
-        )
-
-        # Filter by status (supports tab-based filtering)
         if status_filter == 'upcoming':
             queryset = queryset.filter(status__in=[Championship.Status.REGISTRATION, Championship.Status.SCHEDULED])
         elif status_filter == 'past':
@@ -2823,24 +2818,24 @@ class ChampionshipListView(LoginRequiredMixin, ListView):
         elif status_filter != 'all':
             queryset = queryset.filter(status=status_filter)
 
-        # Filter by participation
         if participation_filter == 'my_championships':
-            # Championships where user is a participant
-            try:
-                player = user.player
-                queryset = queryset.filter(entry_members__player=player)
-            except (AttributeError, Player.DoesNotExist):
+            if player is None:
                 queryset = queryset.none()
+            else:
+                queryset = queryset.filter(entry_members__player=player)
         elif participation_filter == 'public':
             queryset = queryset.filter(is_public=True)
-        # else: default - manager already handles visibility filtering
 
-        return queryset.distinct().order_by('-start_date', '-created_at')
+        return championships.for_list(queryset.distinct(), player)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['status_filter'] = self.request.GET.get('status', 'all')
-        context['participation_filter'] = self.request.GET.get('participation', 'all')
+        championships.dress_list(
+            context['championships'], getattr(self.request.user, "player", None)
+        )
+        context['filter_form'] = self.filter_form
+        context['is_filtered'] = set(self.filter_form.data.values()) != {"all"}
+        context['filter_query'] = urlencode(self.filter_form.data)
         return context
 
 
@@ -2855,126 +2850,55 @@ class ChampionshipDetailView(LoginRequiredMixin, DetailView):
     def get_queryset(self):
         # Manager already handles visibility filtering
         return Championship.objects.select_related(
-            'created_by', 'location'
-        ).prefetch_related(
-            'entries__members__player'
-        )
+            'created_by', 'location', 'club'
+        ).prefetch_related(championships.entries_prefetch())
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         championship = self.object
+        user = self.request.user
+        player = getattr(user, "player", None)
 
-        # Get standings
-        context['standings'] = championship.get_standings()
-        context['can_edit'] = championship.user_can_edit(self.request.user)
-
-        # Get scheduled matches - use all_objects to bypass manager filtering
-        # (championship participants should see all championship matches)
-        scheduled_matches = ScheduledMatch.all_objects.filter(
+        # all_objects: participants see every match of their championship, and
+        # a public one shows its results to the club. Club-safe because the
+        # championship came through the scoped manager.
+        matches = Match.all_objects.filter(championship=championship).annotate(
+            waiting=awaiting_confirmation()
+        ).prefetch_related(participants_prefetch()).order_by('-date_played')
+        fixtures = ScheduledMatch.all_objects.filter(
             championship=championship
-        ).select_related(
-            'location', 'match'
-        ).prefetch_related(
+        ).select_related('location').prefetch_related(
             participants_prefetch(scheduled=True)
-        ).order_by('round_number', 'scheduled_date', 'scheduled_time')
-        context['scheduled_matches'] = scheduled_matches
+        ).order_by('round_number', 'scheduled_date', 'scheduled_time', 'pk')
 
-        # Group scheduled matches by round number for display
-        grouped = {}
-        for sm in scheduled_matches:
-            round_num = sm.round_number or 0
-            if round_num not in grouped:
-                grouped[round_num] = []
-            grouped[round_num].append(sm)
-        context['grouped_scheduled_matches'] = sorted(grouped.items())
+        context.update(championships.page_context(
+            championship, player,
+            matches=[cache_side_players(m) for m in matches],
+            fixtures=[cache_side_players(f) for f in fixtures],
+            sees_all=user.is_staff or user.is_superuser,
+        ))
 
-        # Progress tracking
-        total_matches = scheduled_matches.count()
-        converted_matches = scheduled_matches.filter(match__isnull=False).count()
-        context['total_scheduled'] = total_matches
-        context['converted_count'] = converted_matches
-        context['progress_pct'] = int(converted_matches / total_matches * 100) if total_matches > 0 else 0
-
-        # Get completed matches - use all_objects to bypass manager filtering
-        completed_matches = Match.all_objects.filter(
-            championship=championship
-        ).select_related(
-            'location'
-        ).prefetch_related(
-            participants_prefetch(), 'games', 'confirmations'
-        ).order_by('-date_played')
-        context['completed_matches'] = completed_matches
-        context['completed_count'] = completed_matches.count()
-
-        # Pass participants count to avoid multiple COUNT queries in template
-        context['participants_count'] = championship.entries.count()
-
-        # Build results matrix for round-robin display
-        # Use winner_side__isnull=False instead of is_confirmed=True because
-        # championship matches may have winners but not yet be confirmed
-        confirmed_champ_matches = Match.all_objects.filter(
-            championship=championship, winner_side__isnull=False
+        # A POST from the page is swapped in without the messages base.html
+        # prints outside it, so the swapped part prints them itself.
+        context['is_fragment'] = is_htmx(self.request)
+        context['can_edit'] = championship.user_can_edit(user)
+        context['can_start'] = (
+            context['can_edit']
+            and championship.status == Championship.Status.REGISTRATION
+            and context['participants_count'] >= 2
         )
-
-        matrix = {}
-        for match in confirmed_champ_matches:
-            matrix[(match.side1_entry_id, match.side2_entry_id)] = {
-                'score': f'{match.team1_score_cache}-{match.team2_score_cache}',
-                'won': match.winner_side == Side.ONE,
-                'match_pk': match.pk,
-            }
-
-        standings = context.get('standings', [])
-        matrix_teams = [s['entry'] for s in standings]
-        matrix_rows = []
-        for entry in matrix_teams:
-            row = []
-            for opponent in matrix_teams:
-                if entry.pk == opponent.pk:
-                    row.append({'self': True})
-                else:
-                    result = matrix.get((entry.pk, opponent.pk))
-                    row.append(result if result else {'pending': True})
-            matrix_rows.append({
-                'team': entry,
-                'entry': entry,
-                'display_name': str(entry),
-                'cells': row,
-            })
-        context['matrix_rows'] = matrix_rows
-        context['matrix_teams'] = matrix_teams
-
-        # Check if user can register
-        try:
-            player = self.request.user.player
-            # Get user's teams that match championship type
-            already_entered = championship.entry_members.filter(
-                player=player
-            ).exists()
-
-            # Doubles entries need a partner, so offer the other players who
-            # have not entered yet.
-            available_partners = Player.objects.exclude(pk=player.pk).exclude(
-                pk__in=championship.entry_members.values_list('player_id', flat=True)
-            ).order_by('name')
-
-            context['can_register'] = (
-                    championship.is_registration_open
-                    and not championship.is_full
-                    and not already_entered
-            )
-            context['needs_partner'] = (
-                championship.championship_type
-                == Championship.ChampionshipType.DOUBLES
-            )
-            context['available_partners'] = available_partners
-            context['user_teams'] = []
-        except (AttributeError, Player.DoesNotExist):
-            context['can_register'] = False
-            context['needs_partner'] = False
-            context['available_partners'] = []
-            context['user_teams'] = []
-
+        context['can_register'] = (
+            player is not None
+            and championship.is_registration_open
+            and not championship.is_full
+            and context['my_entry'] is None
+        )
+        if context['can_register'] and championship.required_entry_size > 1:
+            # A doubles entry needs a partner who has not entered yet.
+            context['partner_form'] = ChampionshipPartnerForm(unavailable=[
+                player.pk,
+                *(p.pk for entry in context['entries'] for p in entry.cached_players),
+            ])
         return context
 
 
