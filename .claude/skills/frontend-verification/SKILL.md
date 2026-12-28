@@ -164,9 +164,9 @@ is the throttled timing report (Chromium only, not part of the suite).
   in-flight state (e.g. `#nav-progress`), abort the navigation instead, as
   `tap-feedback.spec.js` does. A synthetic-click variant must register its
   `preventDefault` listener *after* the page's own.
-- **List rows don't put the name inside the anchor** on match and player lists,
-  so `getByRole('link', {name})` finds a hidden node and `.tap()` times out.
-  Use `openMomentumMatch` / `openPlayerByName` from `helpers.js`.
+- **A list row is one link, but a fixed tab bar may cover it**, which swallows a
+  `.tap()`, and the row may be on another page. Use `openMomentumMatch` /
+  `openPlayerByName` from `helpers.js`.
 - **Chart.js logs one `new Function()` refusal under `PROD_CSP` and draws
   anyway.** That is expected.
 

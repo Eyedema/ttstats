@@ -352,7 +352,7 @@ rebuildable from `PointEvent` with `manage.py rebuild_point_rollups`.
 - **Head-to-head restricts to shared matches at the query level.**
 - **`{% if %}` goes inside `{% block extra_js %}`, never around it**; a block is
   registered whatever encloses it.
-- E2E traps: on match and player lists the name is not inside the anchor, so use
+- E2E traps: reach a match or a player with
   `openMomentumMatch` / `openPlayerByName` in `helpers.js`. Chart.js logs one
   `new Function()` refusal under the e2e `PROD_CSP` and draws anyway; do not add
   `'unsafe-eval'` to `PROD_CSP`.

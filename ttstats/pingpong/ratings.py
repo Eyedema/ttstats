@@ -477,6 +477,39 @@ def season_table_is_empty(scope):
     return rated_player_count(scope) < MIN_RATED_FOR_SEASON_TABLE
 
 
+def default_scope(club):
+    """The scope the Table opens on: this season's singles, else all-time.
+
+    `LeaderboardView` resolves the same thing around its form; for a page that
+    shows ratings without a scope to choose. `test_player_list.py` holds the
+    two together.
+    """
+    scope = rating_pipeline.RatingScope(
+        current_season(club_seasons(club)), rating_pipeline.SINGLES
+    )
+    if season_table_is_empty(scope):
+        return rating_pipeline.RatingScope(None, scope.format)
+    return scope
+
+
+def scope_cells(players, scope):
+    """{player_id: cell} in `scope`, one query for any number of players.
+
+    A cell is what the Table shows for that player: `rating`, `rd`, `status`,
+    `reason`. Unlike `glicko_readings`, which seeds a player who has no rating
+    so a prediction can be made, it says "unrated" (rating None).
+    """
+    ids = [p.pk for p in players]
+    book = rating_pipeline.LiveBook.for_players(ids, scope.season, scope.format)
+    today = timezone.now().date()
+    cells = {}
+    for pid in ids:
+        all_time = book.rows.get((pid, None, scope.format))
+        row = book.rows.get((pid, scope.season_id, scope.format))
+        cells[pid] = _cell(row, all_time.matches if all_time else 0, {}, today)
+    return cells
+
+
 # ---------------------------------------------------------------------------
 # The profile
 # ---------------------------------------------------------------------------

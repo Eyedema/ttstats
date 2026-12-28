@@ -1,6 +1,6 @@
 const path = require('path');
 const { test, expect } = require('@playwright/test');
-const { applyProdCSP } = require('./helpers');
+const { applyProdCSP, openPlayerByName } = require('./helpers');
 
 /**
  * The Glicko-2 markers and chart in DARK, the palette's base (KAN-71).
@@ -55,15 +55,7 @@ test('rating markers and the uncertainty are not amber', async ({ page }) => {
 });
 
 test('the chart axes resolve to literal rgb', async ({ page }) => {
-  await page.goto('/pingpong/players/');
-  const href = await page
-    .locator('tr')
-    .filter({ hasText: 'E2E Glicko Player' })
-    .first()
-    .locator('a[href^="/pingpong/players/"]:not([href*="edit"])')
-    .first()
-    .getAttribute('href');
-  await page.goto(href);
+  await openPlayerByName(page, 'E2E Glicko Player');
   const canvas = page.locator('#ratingChart');
   await expect(canvas).toBeVisible();
   await expect

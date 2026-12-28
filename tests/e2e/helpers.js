@@ -105,46 +105,38 @@ async function waitForDrawerSettled(page) {
     .toBe(0);
 }
 
-/** Open the seeded completed live-scored match ("E2E Momentum").
- *
- *  The match list links to a match by icon only, so there is no accessible
- *  name to match on -- `getByRole('link', {name: /E2E Momentum/})` finds the
- *  PLAYER link and lands on player detail, where every later assertion then
- *  fails for the wrong reason. Read the row's href instead, which also works
- *  at a viewport where the table is laid out differently.
- */
+/** Open the seeded completed live-scored match ("E2E Momentum"): the row of
+ *  the match list that names them is itself the link (KAN-179). */
 async function openMomentumMatch(page) {
   await page.goto('/pingpong/matches/');
-  const row = page.locator('tr').filter({ hasText: 'E2E Momentum' }).first();
-  const href = await row
-    .locator('a[href^="/pingpong/matches/"]:not([href*="edit"])')
-    .first()
-    .getAttribute('href');
+  const row = page.locator('main [data-match-row]').filter({ hasText: 'E2E Momentum' }).first();
+  const href = await row.getAttribute('href');
   if (!href) throw new Error('No seeded momentum match in the match list');
   await page.goto(href);
   return href;
 }
 
+/** Show the page of the player list that has `name`, and return their row.
+ *  Ten to a page, and the seed grows, so nobody is on page 1 for good.
+ */
+async function findPlayerRow(page, name) {
+  for (let number = 1; ; number += 1) {
+    await page.goto(`/pingpong/players/?page=${number}`);
+    const row = page.locator('[data-player-row]').filter({ hasText: name });
+    if (await row.count()) return row.first();
+    if (!(await page.locator('main a', { hasText: 'Next' }).count())) {
+      throw new Error('No player named ' + name + ' in the player list');
+    }
+  }
+}
+
 /** Open a player's detail page by name.
  *
- *  Same trap as the match list: a player's name appears in several places, and
- *  some of the matching nodes are hidden (the desktop table at phone width),
- *  so `.tap()` on a locator that resolves to one of them just times out. Read
- *  the href and navigate.
+ *  A row of the player list is one link (KAN-175). Read its href and navigate:
+ *  a fixed tab bar may cover the row, which would swallow a tap.
  */
 async function openPlayerByName(page, name) {
-  await page.goto('/pingpong/players/');
-  // The name is not inside the anchor -- it sits in a sibling cell of the
-  // same row -- so filtering the anchors themselves by text finds nothing.
-  // Scope to the row that mentions the player, then take its detail link.
-  const href = await page
-    .locator('tr')
-    .filter({ hasText: name })
-    .first()
-    .locator('a[href^="/pingpong/players/"]:not([href*="edit"])')
-    .first()
-    .getAttribute('href');
-  if (!href) throw new Error('No player named ' + name + ' in the player list');
+  const href = await (await findPlayerRow(page, name)).getAttribute('href');
   await page.goto(href);
   return href;
 }
@@ -387,6 +379,7 @@ module.exports = {
   liveState,
   syncFromAnotherDevice,
   openMomentumMatch,
+  findPlayerRow,
   openPlayerByName,
   PROD_CSP,
   applyProdCSP,

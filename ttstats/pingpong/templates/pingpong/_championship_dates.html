@@ -1,0 +1,7 @@
+{% comment %}
+When a championship runs, in words. Registration's deadline matters more than
+its first day while people can still enter.
+
+Context: `championship`.
+{% endcomment %}
+{% if championship.is_registration_open and championship.registration_deadline %}Enter by {{ championship.registration_deadline|date:"j M" }} · {% endif %}{% if championship.end_date and championship.end_date != championship.start_date %}{{ championship.start_date|date:"j M Y" }} – {{ championship.end_date|date:"j M Y" }}{% elif championship.status == 'registration' or championship.status == 'scheduled' %}Starts {{ championship.start_date|date:"j M Y" }}{% else %}{{ championship.start_date|date:"j M Y" }}{% endif %}

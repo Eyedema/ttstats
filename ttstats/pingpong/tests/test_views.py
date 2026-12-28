@@ -392,18 +392,19 @@ class TestPlayerEditLinkVisibility:
         resp = _login_client(u).get(reverse("pingpong:player_detail", args=[p.pk]))
         assert self._edit_url(p) in resp.content.decode()
 
-    def test_list_shows_edit_only_for_own_player(self):
-        u, p = _verified_user_with_player()
-        _, other = _verified_user_with_player()
-        html = _login_client(u).get(reverse("pingpong:player_list")).content.decode()
-        assert self._edit_url(p) in html
-        assert self._edit_url(other) not in html
-
-    def test_list_shows_edit_for_every_player_to_staff(self):
+    def test_detail_shows_edit_for_every_player_to_staff(self):
         staff, _ = _staff_with_player()
         _, other = _verified_user_with_player()
+        resp = _login_client(staff).get(reverse("pingpong:player_detail", args=[other.pk]))
+        assert self._edit_url(other) in resp.content.decode()
+
+    def test_list_leaves_editing_to_the_profile(self):
+        """KAN-175: a row is one link, so not even your own has an Edit."""
+        staff, own = _staff_with_player()
+        _, other = _verified_user_with_player()
         html = _login_client(staff).get(reverse("pingpong:player_list")).content.decode()
-        assert self._edit_url(other) in html
+        assert self._edit_url(own) not in html
+        assert self._edit_url(other) not in html
 
 
 # ===========================================================================

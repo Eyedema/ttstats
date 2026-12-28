@@ -1,0 +1,6 @@
+{% comment %}
+How many are in: "6 of 12 players" while entries are taken, then "6 players".
+
+Context: `championship`, `count`.
+{% endcomment %}
+{% if championship.status == 'registration' %}{{ count }} of {{ championship.max_participants }} {% if championship.championship_type == 'doubles' %}teams{% else %}players{% endif %}{% else %}{{ count }} {% if championship.championship_type == 'doubles' %}team{% else %}player{% endif %}{{ count|pluralize }}{% endif %}

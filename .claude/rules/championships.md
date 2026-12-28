@@ -1,10 +1,12 @@
 ---
 paths:
   - "ttstats/pingpong/championship_scheduling.py"
+  - "ttstats/pingpong/championships.py"
   - "ttstats/pingpong/models.py"
   - "ttstats/pingpong/views.py"
   - "ttstats/pingpong/templates/pingpong/championship*.html"
   - "ttstats/pingpong/tests/test_championship*.py"
+  - "ttstats/pingpong/tests/test_cups.py"
 ---
 
 # Championships
@@ -32,3 +34,21 @@ paths:
   via `championship.register_entry(players)`.
 - **`generate_schedule()` uses `bulk_create`, which bypasses `post_save`**, so it
   builds `ScheduledMatchParticipant` rows explicitly. Any new bulk path must too.
+
+## The Cups list and page (KAN-180)
+
+- `championships.py` arranges both pages from prefetched rows, so the number of
+  queries does not grow with entrants or matches (`test_cups.py`). Print
+  `entry.cached_label` / `cached_players`; `str(entry)` and `entry.players` query.
+- **Standings count confirmed results, everything else counts winners**
+  (`winner_side`: progress, matrix, schedule). `awaiting_confirmation()` is
+  `not match_confirmed` as SQL; annotate it instead of asking per match.
+- List sections (yours, open, running, upcoming, past) are sorted in SQL
+  (`for_list`) because the list is paginated.
+- Someone outside a public championship gets a 404 on its matches, so they see
+  scores without links. "Record" shows only to who may convert the match.
+- Register and leave are POST forms that htmx swaps as `#cup` out of the page
+  they redirect to. Flash messages are printed inside `#cup` for htmx only.
+- `_championship_participants.html` is the *create form's* picker, not the
+  page's list of entrants.
+- E2E: `e2e-cups` (`cups.json`), alone in its own club. `cups*.spec.js`.

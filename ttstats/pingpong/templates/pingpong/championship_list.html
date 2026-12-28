@@ -1,239 +1,87 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
-{% load icon_tags %}
+{% load humanize player_tags %}
 
-{% block title %}Championships - Table Tennis Tracker{% endblock %}
+{% block title %}Cups - TTStats{% endblock %}
 {% block nav_title %}Cups{% endblock %}
 
+{% comment %}
+Cups: the one you are playing in, then the ones you can still enter, then the
+rest. `championships.for_list` sorts them in SQL; a page can start in the
+middle of a section, whose heading is then repeated.
+
+A row is one link and says its state in words. The filters sit below, as on the
+Table, and submit as a plain GET when there is no script.
+{% endcomment %}
+
 {% block content %}
-<div class="max-w-7xl mx-auto space-y-6">
-    <!-- Header -->
-    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div>
-            <h2 class="text-2xl md:text-3xl font-bold tracking-tight">Championships 🏆</h2>
-            <p class="text-muted-foreground mt-1 text-sm md:text-base">Manage and participate in championships</p>
-        </div>
-        {% if user.is_staff or user.player %}
-        <a href="{% url 'pingpong:championship_create' %}" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[44px]">
-            {% icon "plus" css="w-4 h-4" %}
-            Create Championship
+<div class="mx-auto max-w-3xl">
+  <header class="mb-6 flex items-center justify-between gap-3">
+    <h1 class="text-display">Cups</h1>
+    {% if user.is_staff or user.player %}
+    <a href="{% url 'pingpong:championship_create' %}" class="btn-paddle flex-none">Create a cup</a>
+    {% endif %}
+  </header>
+
+  <div id="cup-results">
+    {% regroup championships by section_title as sections %}
+    {% for section in sections %}
+    <section class="mb-6">
+      {% include 'pingpong/_section.html' with title=section.grouper only %}
+      <div class="space-y-2">
+        {% for cup in section.list %}
+        <a href="{% url 'pingpong:championship_detail' cup.pk %}" class="surface block p-3" data-cup>
+          <span class="block break-words text-heading">{{ cup.name }}</span>
+          <span class="mt-1 block text-[12.5px] font-semibold text-muted-foreground">
+            {{ cup.status_text }} · {% include 'pingpong/_championship_size.html' with championship=cup count=cup.entry_count only %}{% if not cup.is_public %} · private{% endif %}
+          </span>
+          <span class="block text-[12.5px] font-semibold text-muted-foreground">
+            {% include 'pingpong/_championship_dates.html' with championship=cup only %}
+          </span>
+          {% if cup.winner %}
+          <span class="mt-2 flex items-stretch gap-2 text-[15px] font-extrabold">
+            {% include 'pingpong/_entry_bars.html' with players=cup.winner.cached_players only %}
+            <span class="min-w-0 break-words"><span class="text-muted-foreground">Won by</span> {{ cup.winner.cached_label }}</span>
+          </span>
+          {% elif cup.position or cup.next_opponent %}
+          <span class="mt-2 block break-words text-[15px] font-extrabold">
+            {% if cup.position %}<span class="block">You’re {{ cup.position|ordinal }} of {{ cup.entry_count }}</span>{% endif %}
+            {% if cup.next_opponent %}<span class="block">Next vs {{ cup.next_opponent }}, <span class="whitespace-nowrap">{{ cup.next_date|date:"D j M" }}</span></span>{% endif %}
+          </span>
+          {% elif cup.is_mine and cup.status == 'registration' %}
+          <span class="mt-2 block text-[15px] font-extrabold">You’re in</span>
+          {% endif %}
         </a>
-        {% endif %}
-    </div>
-
-    <!-- Status Tabs -->
-    <div class="rounded-lg border bg-card overflow-hidden">
-        <div class="flex border-b overflow-x-auto">
-            <a href="?status=all{% if participation_filter != 'all' %}&participation={{ participation_filter }}{% endif %}"
-               class="flex-shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors {% if status_filter == 'all' %}border-primary text-primary{% else %}border-transparent text-muted-foreground hover:text-foreground hover:border-muted{% endif %}">
-                All
-            </a>
-            <a href="?status=upcoming{% if participation_filter != 'all' %}&participation={{ participation_filter }}{% endif %}"
-               class="flex-shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors {% if status_filter == 'upcoming' %}border-primary text-primary{% else %}border-transparent text-muted-foreground hover:text-foreground hover:border-muted{% endif %}">
-                Upcoming
-            </a>
-            <a href="?status=in_progress{% if participation_filter != 'all' %}&participation={{ participation_filter }}{% endif %}"
-               class="flex-shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors {% if status_filter == 'in_progress' %}border-primary text-primary{% else %}border-transparent text-muted-foreground hover:text-foreground hover:border-muted{% endif %}">
-                In Progress
-            </a>
-            <a href="?status=past{% if participation_filter != 'all' %}&participation={{ participation_filter }}{% endif %}"
-               class="flex-shrink-0 px-4 py-3 text-sm font-medium border-b-2 transition-colors {% if status_filter == 'past' %}border-primary text-primary{% else %}border-transparent text-muted-foreground hover:text-foreground hover:border-muted{% endif %}">
-                Past
-            </a>
-        </div>
-        <div class="p-4">
-            <form method="get" class="flex items-center gap-4">
-                <input type="hidden" name="status" value="{{ status_filter }}">
-                <div class="space-y-1 flex-1 max-w-xs">
-                    <select name="participation" id="participation" onchange="this.form.submit()"
-                            class="flex h-10 w-full rounded-md border border-input bg-card px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
-                        <option value="all" {% if participation_filter == 'all' %}selected{% endif %}>All Championships</option>
-                        <option value="my_championships" {% if participation_filter == 'my_championships' %}selected{% endif %}>My Championships</option>
-                        <option value="public" {% if participation_filter == 'public' %}selected{% endif %}>Public Only</option>
-                    </select>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Championships List -->
-    {% if championships %}
-    <div class="grid grid-cols-1 gap-4">
-        {% for championship in championships %}
-        <div class="rounded-lg border bg-card overflow-hidden hover:shadow-md transition-shadow">
-            <div class="p-4 md:p-6">
-                <div class="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-                    <!-- Championship Info -->
-                    <div class="flex-1">
-                        <div class="flex items-start gap-3 mb-3">
-                            <div class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                                {% icon "trophy" css="w-6 h-6 text-primary" %}
-                            </div>
-                            <div class="flex-1">
-                                <a href="{% url 'pingpong:championship_detail' championship.pk %}" class="text-xl font-bold hover:underline">
-                                    {{ championship.name }}
-                                </a>
-                                <div class="flex flex-wrap gap-2 mt-2">
-                                    <!-- Status Badge -->
-                                    {% if championship.status == 'registration' %}
-                                    <span class="inline-flex items-center rounded-md bg-success/10 px-2 py-1 text-xs font-medium text-success">
-                                        {% icon "clock" css="w-3 h-3 mr-1" %}
-                                        Registration Open
-                                    </span>
-                                    {% elif championship.status == 'scheduled' %}
-                                    <span class="inline-flex items-center rounded-md bg-warning/10 px-2 py-1 text-xs font-medium text-warning">
-                                        Scheduled
-                                    </span>
-                                    {% elif championship.status == 'in_progress' %}
-                                    <span class="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary">
-                                        In Progress
-                                    </span>
-                                    {% elif championship.status == 'completed' %}
-                                    <span class="inline-flex items-center rounded-md bg-muted px-2 py-1 text-xs font-medium">
-                                        Completed
-                                    </span>
-                                    {% endif %}
-                                    
-                                    <!-- Type Badge -->
-                                    <span class="inline-flex items-center rounded-md bg-secondary px-2 py-1 text-xs font-medium">
-                                        {{ championship.get_championship_type_display }}
-                                    </span>
-                                    
-                                    <!-- Public/Private Badge -->
-                                    {% if championship.is_public %}
-                                    <span class="inline-flex items-center rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-foreground">
-                                        Public
-                                    </span>
-                                    {% else %}
-                                    <span class="inline-flex items-center rounded-md bg-accent px-2 py-1 text-xs font-medium text-accent-foreground">
-                                        Private
-                                    </span>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-                        
-                        {% if championship.description %}
-                        <p class="text-sm text-muted-foreground mb-3 line-clamp-2">{{ championship.description }}</p>
-                        {% endif %}
-                        
-                        <!-- Championship Details Grid -->
-                        <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                            <div>
-                                <p class="text-xs text-muted-foreground">Start Date</p>
-                                <p class="text-sm font-medium">{{ championship.start_date|date:"M d, Y" }}</p>
-                            </div>
-                            <div>
-                                <p class="text-xs text-muted-foreground">Participants</p>
-                                <p class="text-sm font-medium">{{ championship.current_participants_count }}/{{ championship.max_participants }}</p>
-                            </div>
-                            {% if championship.registration_deadline %}
-                            <div>
-                                <p class="text-xs text-muted-foreground">Registration Ends</p>
-                                <p class="text-sm font-medium">{{ championship.registration_deadline|date:"M d" }}</p>
-                            </div>
-                            {% endif %}
-                            {% if championship.location %}
-                            <div>
-                                <p class="text-xs text-muted-foreground">Location</p>
-                                <p class="text-sm font-medium">{{ championship.location.name }}</p>
-                            </div>
-                            {% endif %}
-                        </div>
-                    </div>
-                    
-                    <!-- Actions -->
-                    <div class="flex flex-col gap-2 w-full md:w-auto">
-                        <a href="{% url 'pingpong:championship_detail' championship.pk %}"
-                           class="inline-flex items-center justify-center gap-2 rounded-md border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors min-h-[44px]">
-                            {% icon "eye" css="w-4 h-4" %}
-                            View Details
-                        </a>
-                        {% if championship.is_registration_open %}
-                        <a href="{% url 'pingpong:championship_detail' championship.pk %}#register"
-                           class="inline-flex items-center justify-center gap-2 rounded-md bg-success px-4 py-2 text-sm font-medium text-bone hover:bg-success/90 transition-colors min-h-[44px]">
-                            {% icon "user-plus" css="w-4 h-4" %}
-                            Register
-                        </a>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-        </div>
         {% endfor %}
+      </div>
+    </section>
+    {% empty %}
+    <div class="mb-6">
+      {% if is_filtered %}
+      {% include 'pingpong/_empty.html' with title="No cups here" text="Try another status, or show all cups." only %}
+      {% else %}
+      {% include 'pingpong/_empty.html' with title="No cups yet" text="Everyone plays everyone, twice. Create one and let people enter." only %}
+      {% endif %}
     </div>
-    
-    <!-- Pagination -->
-    {% if is_paginated %}
-    <div class="flex items-center justify-between border-t bg-card px-4 py-3 rounded-lg">
-        <div class="flex flex-1 justify-between sm:hidden">
-            {% if page_obj.has_previous %}
-            <a href="?page={{ page_obj.previous_page_number }}&status={{ status_filter }}&participation={{ participation_filter }}" 
-               class="inline-flex items-center rounded-md border bg-card px-4 py-2.5 text-sm font-medium hover:bg-secondary min-h-[44px]">
-                Previous
-            </a>
-            {% endif %}
-            {% if page_obj.has_next %}
-            <a href="?page={{ page_obj.next_page_number }}&status={{ status_filter }}&participation={{ participation_filter }}" 
-               class="inline-flex items-center rounded-md border bg-card px-4 py-2.5 text-sm font-medium hover:bg-secondary min-h-[44px]">
-                Next
-            </a>
-            {% endif %}
-        </div>
-        <div class="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
-            <p class="text-sm text-muted-foreground">
-                Showing {{ page_obj.start_index }} to {{ page_obj.end_index }} of {{ page_obj.paginator.count }} championships
-            </p>
-            <nav class="inline-flex -space-x-px rounded-md shadow-sm">
-                {% if page_obj.has_previous %}
-                <a href="?page={{ page_obj.previous_page_number }}&status={{ status_filter }}&participation={{ participation_filter }}" 
-                   class="inline-flex items-center rounded-l-md border bg-card px-2 py-2 text-sm font-medium hover:bg-secondary">
-                    {% icon "chevron-left" css="w-5 h-5" label="Previous" %}
-                </a>
-                {% endif %}
-                
-                {% for num in page_obj.paginator.page_range %}
-                    {% if page_obj.number == num %}
-                    <span class="inline-flex items-center border border-primary bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
-                        {{ num }}
-                    </span>
-                    {% elif num > page_obj.number|add:'-3' and num < page_obj.number|add:'3' %}
-                    <a href="?page={{ num }}&status={{ status_filter }}&participation={{ participation_filter }}" 
-                       class="inline-flex items-center border bg-card px-4 py-2 text-sm font-medium hover:bg-secondary">
-                        {{ num }}
-                    </a>
-                    {% endif %}
-                {% endfor %}
-                
-                {% if page_obj.has_next %}
-                <a href="?page={{ page_obj.next_page_number }}&status={{ status_filter }}&participation={{ participation_filter }}" 
-                   class="inline-flex items-center rounded-r-md border bg-card px-2 py-2 text-sm font-medium hover:bg-secondary">
-                    {% icon "chevron-right" css="w-5 h-5" label="Next" %}
-                </a>
-                {% endif %}
-            </nav>
-        </div>
+    {% endfor %}
+
+    <div class="mb-6">{% include 'pingpong/_pager.html' with page_obj=page_obj query=filter_query label="Cup pages" only %}</div>
+  </div>
+
+  <form method="get" id="cup-filter-form" class="surface p-3"
+        action="{% url 'pingpong:championship_list' %}"
+        hx-get="{% url 'pingpong:championship_list' %}"
+        hx-target="#cup-results"
+        hx-select="#cup-results"
+        hx-swap="outerHTML"
+        hx-push-url="true"
+        hx-trigger="change, submit">
+    <div class="grid grid-cols-2 gap-4">
+      {% include 'pingpong/_field.html' with field=filter_form.status %}
+      {% include 'pingpong/_field.html' with field=filter_form.participation %}
     </div>
-    {% endif %}
-    
-    {% else %}
-    <div class="rounded-lg border bg-card p-8 md:p-12 text-center">
-        {% icon "trophy" css="w-16 h-16 mx-auto text-muted-foreground mb-4 opacity-30" %}
-        <h3 class="text-xl font-semibold mb-2">No Championships Found</h3>
-        <p class="text-muted-foreground mb-6 text-sm md:text-base">
-            {% if status_filter != 'all' or participation_filter != 'all' %}
-                No championships match the selected filters.
-            {% else %}
-                Create your first championship to get started!
-            {% endif %}
-        </p>
-        {% if user.is_staff or user.player %}
-        <a href="{% url 'pingpong:championship_create' %}" class="inline-flex items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors min-h-[44px]">
-            {% icon "plus" css="w-4 h-4" %}
-            Create Championship
-        </a>
-        {% endif %}
-    </div>
-    {% endif %}
+    <noscript>
+      <button type="submit" class="btn-paddle mt-4 w-full">Apply</button>
+    </noscript>
+  </form>
 </div>
 {% endblock %}
