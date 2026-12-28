@@ -250,10 +250,13 @@ class MatchDetailView(LoginRequiredMixin, DetailView):
         t1_pct, t2_pct = ratings.win_probability(
             match.side1_players, match.side2_players, scope=scope, match=match,
         )
-        context['team1_win_pct'] = t1_pct
-        context['team2_win_pct'] = t2_pct
+        if match.winner_side and all(match.sides()):
+            context['favourite_sentence'] = ratings.favourite_sentence(
+                t1_pct if match.winner_side == Side.ONE else t2_pct, plural=match.is_double,
+            )
 
         context.update(self._viewer_context(match, scope))
+        context['finish'] = self._finish(match, context['viewer_side'])
         context.update(self._rating_deltas(match, scope))
         context.update(self._point_context(match))
         context['unlocks'] = match_unlocks(match)
@@ -262,6 +265,29 @@ class MatchDetailView(LoginRequiredMixin, DetailView):
         context['long_games_note'] = self._long_games_note(game_rows)
 
         return context
+
+    # How long after the last save a result still counts as "just finished".
+    FINISH_WINDOW = timedelta(hours=2)
+    FINISH_PLAYED_WITHIN = timedelta(days=1)
+
+    @classmethod
+    def _finish(cls, match, viewer_side):
+        """'win' or 'loss' if this player has just finished this match, else None.
+
+        Offers the page the short sequence of KAN-182; whether this device has
+        played it already is the page's own question. `updated_at` is when the
+        result was saved, however long ago the match was created, but a note
+        added to an old match moves it too: hence also `date_played`.
+        """
+        if viewer_side is None or match.winner_side is None:
+            return None
+        now = timezone.now()
+        if (
+            match.updated_at < now - cls.FINISH_WINDOW
+            or match.date_played < now - cls.FINISH_PLAYED_WITHIN
+        ):
+            return None
+        return 'win' if viewer_side == match.winner_side else 'loss'
 
     @staticmethod
     def _rating_deltas(match, scope):
@@ -325,6 +351,10 @@ class MatchDetailView(LoginRequiredMixin, DetailView):
             ),
             'viewer_has_confirmed': has_confirmed,
             'viewer_can_rematch': match.can_rematch(player),
+            'viewer_rating': (
+                ratings.rating_across(match, scope, player)
+                if side is not None and match.winner_side is not None else None
+            ),
             **rating,
         }
 

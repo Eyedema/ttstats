@@ -113,6 +113,13 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   `_presentation_context()`, so hit, miss and htmx fragment agree.
 - **"Unlocked" on match detail is absent, not empty**, and Today's "You
   unlocked ..." is only on the "Play again" card (`match_unlocks`, KAN-181).
+- **The finish of a match** (KAN-182): a player who has just finished a match
+  (`MatchDetailView._finish`: saved in the last 2 h, played in the last 24 h)
+  sees the result land, once per match and device (`localStorage`
+  `ttstats-finish`). The HTML is always the final state; an inline script adds
+  `.is-finishing` or does nothing. Its CSS is inline in `match_detail.html`,
+  for the byte budget. Buttons never animate. A loss is two fades, no counting.
+  `ratings.favourite_sentence` words the odds. `match-finish*.spec.js`.
 - **Match detail resolves the viewer's position once**, in `_viewer_context`
   (and the rating scope its figures are in).
 - **Head to head opens on your latest singles opponent** (KAN-176;

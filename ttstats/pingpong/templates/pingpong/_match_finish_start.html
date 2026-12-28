@@ -1,0 +1,26 @@
+{% comment %}
+Play the finish on this load, or not (KAN-182). The first child of
+`[data-finish]`, inline, so the class is there before the score is painted.
+
+Only on a fresh visit: not on a refresh, Back or a saved copy, and once per
+match on this device. If that cannot be remembered, it does not play. Any
+failure leaves the page as the server sent it.
+{% endcomment %}
+<script>
+  (function (page) {
+    try {
+      var visit = performance.getEntriesByType('navigation')[0];
+      if (!visit || visit.type !== 'navigate') return;
+      if (document.documentElement.dataset.freshness === 'snapshot') return;
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      var seen = (localStorage.getItem('ttstats-finish') || '').split(',');
+      if (seen.indexOf(page.dataset.match) !== -1) return;
+      seen.push(page.dataset.match);
+      localStorage.setItem('ttstats-finish', seen.slice(-20).join(','));
+      var end = function () { page.classList.remove('is-finishing'); };
+      setTimeout(end, 2000);
+      addEventListener('pagehide', end); // Back shows the page finished
+      page.classList.add('is-finishing');
+    } catch (e) { /* the page is already complete */ }
+  })(document.currentScript.parentNode);
+</script>

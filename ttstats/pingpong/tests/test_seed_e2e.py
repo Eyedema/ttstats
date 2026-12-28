@@ -131,6 +131,17 @@ class TestCalendarSeed:
 
 
 @pytest.mark.django_db
+class TestFinishSeed:
+    def test_a_rerun_leaves_one_waiting_win_and_rates_nobody(self):
+        for _ in range(2):
+            _seed()
+            me = Player.objects.get(name="E2E Finisher")
+            match = Match.all_objects.get(club=me.club)
+            assert (match.winner_side, match.is_confirmed) == (1, False)
+            assert not PlayerRating.all_objects.filter(club=me.club).exists()
+
+
+@pytest.mark.django_db
 class TestRetiredFlagOverrides:
     """`seasons` and `glicko2` were retired by KAN-73: the seed sets no
     override for them and drops the ones an older seed left behind."""
