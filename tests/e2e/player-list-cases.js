@@ -1,5 +1,5 @@
 const { expect } = require('@playwright/test');
-const { applyProdCSP } = require('./helpers');
+const { applyProdCSP, findPlayerRow } = require('./helpers');
 
 /**
  * Everyone (KAN-175) on a phone, in one theme or without JavaScript. Light
@@ -39,7 +39,7 @@ module.exports = function playerListCases(test, { js = true } = {}) {
   });
 
   test('tapping a row opens that profile', async ({ page }) => {
-    const row = rows(page).filter({ hasText: 'E2E Momentum' });
+    const row = await findPlayerRow(page, 'E2E Momentum');
     await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     // The rating end of the row, not the name: the whole row is the link.
     const box = await row.boundingBox();
@@ -50,17 +50,19 @@ module.exports = function playerListCases(test, { js = true } = {}) {
 
   test('a row reads as a sentence: name, you, rating', async ({ page }) => {
     const main = page.locator('main');
+    await findPlayerRow(page, 'E2E Player');
     await expect(main.getByRole('link', {
       name: /^E2E Player You Provisional \d+ give or take \d+$/,
     })).toBeVisible();
     // Whoever is still unrated: other specs play matches for the seeded players.
-    await expect(main.getByRole('link', { name: /^E2E [\w ]+ Unrated$/ }).first()).toBeVisible();
+    await findPlayerRow(page, 'Unrated');
+    await expect(main.getByRole('link', { name: /^E2E .+ Unrated$|^\D+ Unrated$/ }).first()).toBeVisible();
   });
 
   test('a tile has the colour that player has on the Table', async ({ page }) => {
     const hues = {};
     for (const name of ['E2E Player', 'E2E Opponent']) {
-      hues[name] = await rows(page).filter({ hasText: name }).locator('.hue-fill')
+      hues[name] = await (await findPlayerRow(page, name)).locator('.hue-fill')
         .evaluate((el) => getComputedStyle(el).backgroundColor);
     }
     expect(hues['E2E Player']).not.toBe(hues['E2E Opponent']);
@@ -73,7 +75,7 @@ module.exports = function playerListCases(test, { js = true } = {}) {
 
   if (js) {
     test('a very long name is cut, and pushes nothing off the screen', async ({ page }) => {
-      const mine = rows(page).filter({ hasText: 'E2E Player' });
+      const mine = await findPlayerRow(page, 'E2E Player');
       await mine.evaluate((row, name) => {
         const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
         while (walker.nextNode()) {
