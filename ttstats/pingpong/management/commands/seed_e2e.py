@@ -471,14 +471,22 @@ class Command(BaseCommand):
             services.set_match_sides(match, side1, side2)
             # The loser's games first: the match ends with the winner's last.
             winners = sorted([1] * score[0] + [2] * score[1], key=lambda s: score[s - 1])
-            for n, side in enumerate(winners, start=1):
-                won = (11, 7) if side == 1 else (7, 11)
-                Game.objects.create(
-                    match=match, game_number=n, team1_score=won[0], team2_score=won[1]
+            # In bulk, past the rating signals: the clubs flag is off here, so a
+            # rated match would show up in the tables other specs assert.
+            Game.objects.bulk_create(
+                Game(
+                    match=match, game_number=n, winner_side=side,
+                    team1_score=11 if side == 1 else 7, team2_score=7 if side == 1 else 11,
                 )
-            if match.winner_side:
-                for p in (*side1, *side2) if confirm else (me,):
-                    MatchConfirmation.objects.get_or_create(match=match, player=p)
+                for n, side in enumerate(winners, start=1)
+            )
+            if max(score) == 3:
+                MatchConfirmation.objects.bulk_create(
+                    MatchConfirmation(match=match, player=p)
+                    for p in ((*side1, *side2) if confirm else (me,))
+                )
+            match.invalidate_confirmation_state()
+            match.recompute()
             return match
 
         play((2026, 3, 21), [me], [bruno], score=(1, 0))
