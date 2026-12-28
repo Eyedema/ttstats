@@ -1,9 +1,9 @@
 from django import forms
-from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.forms import AuthenticationForm, UserCreationForm
 from django.contrib.auth.models import User
 
 from . import live_scoring
-from .models import Club, Game, Location, Match, Player, ScheduledMatch, Championship
+from .models import Club, ClubRole, Game, Location, Match, Player, ScheduledMatch, Championship
 
 # The set of legal match lengths. match_form.html used to hard-code these as
 # five hand-written <option> tags; they belong with the other match rules.
@@ -239,12 +239,24 @@ class GameForm(StyledFormMixin, forms.ModelForm):
         )
 
 
+class LoginForm(StyledFormMixin, AuthenticationForm):
+    """Django's login form with the app's control styling."""
+
+
 class PlayerRegistrationForm(StyledFormMixin, UserCreationForm):
     """User registration + player profile creation"""
     
-    email = forms.EmailField(required=True)
-    full_name = forms.CharField(max_length=100, label="Full Name")
-    nickname = forms.CharField(max_length=50, required=False)
+    email = forms.EmailField(
+        required=True, widget=forms.EmailInput(attrs={"autocomplete": "email"})
+    )
+    full_name = forms.CharField(
+        max_length=100, label="Full name",
+        widget=forms.TextInput(attrs={"autocomplete": "name"}),
+    )
+    nickname = forms.CharField(
+        max_length=50, required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "nickname"}),
+    )
     playing_style = forms.ChoiceField(
         choices=[
             ('normal', 'Normal'),
@@ -257,7 +269,17 @@ class PlayerRegistrationForm(StyledFormMixin, UserCreationForm):
     class Meta:
         model = User
         fields = ['username', 'email', 'password1', 'password2']
-    
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # "Enter the same password as before, for verification": the label says it.
+        self.fields['password2'].help_text = ''
+        # This Meta replaces UserCreationForm's, and with it the field class
+        # that sets these. Without them iOS capitalises the first letter.
+        self.fields['username'].widget.attrs.update(
+            {'autocomplete': 'username', 'autocapitalize': 'none'}
+        )
+
     def save(self, commit=True):
         user: User = super().save(commit=False)
         user.email = self.cleaned_data['email']
@@ -683,6 +705,15 @@ class ClubSettingsForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
         widgets = {
             "description": forms.Textarea(attrs={"rows": 3}),
         }
+
+
+class ClubRoleForm(StyledFormMixin, forms.Form):
+    """One member's role, drawn once per row of the club settings.
+
+    For rendering: `ClubMemberRoleView` reads and checks the posted value.
+    """
+
+    role = forms.ChoiceField(choices=ClubRole.choices)
 
 
 class ClubInviteForm(StyledFormMixin, forms.Form):

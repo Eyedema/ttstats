@@ -1,5 +1,5 @@
 {% extends "pingpong/base.html" %}
-{% load player_tags %}
+{% load icon_tags player_tags %}
 
 {% block title %}{{ season.name }} final table - TTStats{% endblock %}
 {% block nav_title %}{{ season.name }}{% endblock %}
@@ -18,19 +18,20 @@ is two plain links, no JS.
 {% block content %}
 <div class="mx-auto max-w-3xl" data-testid="season-archive-detail">
 
-  <header class="mb-4">
-    <a href="{% url 'pingpong:season_archive' %}" class="text-[12px] font-semibold text-muted-foreground">&larr; Past seasons</a>
-    <h1 class="text-display mt-1">{{ season.name }}</h1>
-    <p class="mt-1 text-[13px] font-semibold text-muted-foreground">
-      Final table &middot; {{ season.starts_on|date:"j M Y" }} &ndash; {{ season.ends_on|date:"j M Y" }}
-    </p>
-  </header>
+  <a href="{% url 'pingpong:season_archive' %}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" %}
+    Past seasons
+  </a>
+  {% include 'pingpong/_section.html' with title="Final table" only %}
+  <p class="mb-3 text-[13px] font-semibold text-muted-foreground">
+    {{ season.name }} &middot; {{ season.starts_on|date:"j M Y" }} &ndash; {{ season.ends_on|date:"j M Y" }}
+  </p>
 
   {% if formats|length > 1 %}
   <nav class="mb-3 flex gap-2" aria-label="Format">
     {% for value, label in formats %}
     <a href="?format={{ value }}"
-       class="border-b-2 px-3 py-2 text-sm font-extrabold {% if value == current_format %}border-primary text-foreground{% else %}border-transparent text-muted-foreground{% endif %}"
+       class="inline-flex min-h-[44px] items-center border-b-2 px-3 text-sm font-extrabold {% if value == current_format %}border-primary text-foreground{% else %}border-transparent text-muted-foreground{% endif %}"
        {% if value == current_format %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
@@ -46,7 +47,7 @@ is two plain links, no JS.
         <span class="n {% if row.rank <= 3 %}text-[26px]{% else %}text-[22px] text-muted-foreground{% endif %}" data-testid="standing-rank">{{ row.rank }}</span>
       </span>
       <span class="min-w-0 flex-1 py-3">
-        {% player_link row.player css="block truncate text-[17px] font-extrabold leading-tight" label=row.player_name %}
+        {% player_link row.player css="-my-3.5 block truncate py-3.5 text-[17px] font-extrabold leading-tight" label=row.player_name %}
         <span class="block text-[12px] font-semibold text-muted-foreground">
           {{ row.matches }} played &middot; {{ row.wins }}&ndash;{{ row.losses }}
         </span>
@@ -58,10 +59,7 @@ is two plain links, no JS.
     {% endfor %}
   </ol>
   {% else %}
-  <div class="surface p-6">
-    <p class="text-heading">Nobody played this season</p>
-    <p class="mt-1 text-[13px] font-semibold text-muted-foreground">The season ended with an empty table.</p>
-  </div>
+  {% include 'pingpong/_empty.html' with title="Nobody played this season" only %}
   {% endif %}
 
 </div>

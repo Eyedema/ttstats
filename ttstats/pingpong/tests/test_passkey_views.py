@@ -81,7 +81,7 @@ class TestPasskeyManagement:
 
         response = client.get(reverse('pingpong:passkey_management'))
         assert response.status_code == 200
-        assert 'No passkeys registered yet' in response.content.decode()
+        assert 'No passkeys yet' in response.content.decode()
 
     def test_passkey_management_shows_multiple_credentials(self, client):
         """User can see multiple registered passkeys"""

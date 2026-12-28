@@ -1,77 +1,29 @@
 {% extends 'registration/base_auth.html' %}
 
-{% block title %}Check Your Email - Table Tennis Tracker{% endblock %}
+{% block title %}Check your email - TTStats{% endblock %}
 
 {% block heading %}
-<div class="text-center">
-    <div class="mx-auto w-16 h-16 bg-primary rounded-full flex items-center justify-center mb-4">
-        <svg class="w-8 h-8 text-primary-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
-        </svg>
-    </div>
-    <h2 class="text-3xl font-bold text-foreground">Check Your Email</h2>
-    <p class="mt-2 text-sm text-muted-foreground">We've sent a verification link to</p>
-    <p class="mt-1 text-base font-semibold text-primary">{{ email }}</p>
-</div>
+<h1 class="text-title">Check your email</h1>
+<p class="mt-1 text-[13px] font-semibold text-muted-foreground">We've sent a verification link to</p>
+<p class="break-words text-[15px] font-extrabold">{{ email }}</p>
 {% endblock %}
 
 {% block content %}
-<div class="rounded-lg border bg-card p-6 shadow">
-    <div class="space-y-4">
-        <div class="flex items-start gap-3">
-            <div class="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span class="text-primary font-semibold text-sm">1</span>
-            </div>
-            <div>
-                <h3 class="font-medium text-foreground">Check your inbox</h3>
-                <p class="text-sm text-muted-foreground mt-1">Look for an email from Table Tennis Tracker</p>
-            </div>
-        </div>
-        
-        <div class="flex items-start gap-3">
-            <div class="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span class="text-primary font-semibold text-sm">2</span>
-            </div>
-            <div>
-                <h3 class="font-medium text-foreground">Click the verification link</h3>
-                <p class="text-sm text-muted-foreground mt-1">This will activate your account</p>
-            </div>
-        </div>
-        
-        <div class="flex items-start gap-3">
-            <div class="w-6 h-6 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
-                <span class="text-primary font-semibold text-sm">3</span>
-            </div>
-            <div>
-                <h3 class="font-medium text-foreground">Start tracking matches</h3>
-                <p class="text-sm text-muted-foreground mt-1">You'll be automatically logged in</p>
-            </div>
-        </div>
-    </div>
-    
-    <div class="mt-6 pt-6 border-t">
-        <p class="text-sm text-muted-foreground text-center">
-            Didn't receive the email? Check your spam folder or
-            <a href="{% url 'pingpong:signup' %}" class="text-primary hover:text-primary/80 font-medium">
-                try signing up again
-            </a>
-        </p>
-    </div>
-</div>
+<div class="space-y-4">
+    <p class="text-[15px]">Open the link to activate your account. It logs you in too.</p>
 
-{% if live_join_pending %}
-<div class="rounded-lg border bg-card p-4 text-sm text-foreground" data-testid="live-join-pending">
-    Your match is waiting. Once you verify your email and log in on this phone, we'll take you back to the match (if it's still open).
-</div>
-{% endif %}
-
-<div class="text-center">
     {% if live_join_pending %}
-    <a href="{% url 'login' %}?next={% url 'pingpong:live_join_resume' %}" class="text-sm text-muted-foreground hover:text-foreground">
-    {% else %}
-    <a href="{% url 'login' %}?next={% url 'pingpong:dashboard' %}" class="text-sm text-muted-foreground hover:text-foreground">
+    <p class="surface p-4 text-[15px]" data-testid="live-join-pending">
+        Your match is waiting. Once you verify your email and log in on this phone, we'll take you back to the match (if it's still open).
+    </p>
     {% endif %}
-        Already verified? Log in
-    </a>
+
+    {% if live_join_pending %}{% url 'pingpong:live_join_resume' as next_url %}{% else %}{% url 'pingpong:dashboard' as next_url %}{% endif %}
+    <a href="{% url 'login' %}?next={{ next_url }}" class="btn-ghost w-full">Already verified? Log in</a>
+
+    <p class="text-[13px] font-semibold text-muted-foreground">
+        No email? Look in your spam folder, or
+        <a href="{% url 'pingpong:signup' %}" class="-my-3.5 inline-block py-3.5 text-foreground underline">sign up again</a>.
+    </p>
 </div>
 {% endblock %}

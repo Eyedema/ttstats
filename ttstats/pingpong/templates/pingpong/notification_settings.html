@@ -1,44 +1,26 @@
 {% extends "pingpong/base.html" %}
 {% load icon_tags %}
 
-{% block title %}Notifications - Table Tennis Tracker{% endblock %}
+{% block title %}Notifications - TTStats{% endblock %}
 {% block nav_title %}Notifications{% endblock %}
 
 {% block content %}
-<div class="max-w-2xl mx-auto space-y-6">
-    <div>
-        <h2 class="text-2xl md:text-3xl font-bold tracking-tight">Notifications</h2>
-        <p class="text-muted-foreground mt-1 text-sm md:text-base">
-            Get a buzz when a match needs you, instead of an email you'll read tomorrow.
-        </p>
-    </div>
-
-    <!-- This device -------------------------------------------------------
-         Every state starts hidden and push.js reveals exactly one. That is
-         the fail-closed rule from CLAUDE.md: if the script never runs, the
-         user sees no controls rather than buttons that silently do nothing.
-    -->
-    <div class="surface p-6" data-push-panel>
-        <h3 class="text-heading mb-1">This device</h3>
-        <p class="text-muted-foreground mb-4 text-sm">
-            Notifications are per-device. Turning them on here does not turn them
-            on for your phone.
-        </p>
-
+<div class="mx-auto max-w-3xl space-y-6 pt-2.5 lg:pt-0">
+    {% comment %}
+    Every state starts hidden and push.js reveals exactly one, so without the
+    script there are no controls rather than buttons that silently do nothing.
+    {% endcomment %}
+    <section>
+      {% include 'pingpong/_section.html' with title="This device" only %}
+      <div class="surface p-4" data-push-panel>
         <div data-push-state="on" class="hidden space-y-3">
             <p class="text-sm flex items-center gap-2">
-                {% icon "circle-check" size="md" css="flex-none text-confirmed" %}
+                {% icon "circle-check" size="md" css="flex-none text-muted-foreground" %}
                 Notifications are on for this device.
             </p>
             <div class="flex flex-wrap gap-2">
-                <button type="button" data-push-test
-                    class="btn-ghost">
-                    Send a test
-                </button>
-                <button type="button" data-push-disable
-                    class="btn-ghost">
-                    Turn off
-                </button>
+                <button type="button" data-push-test class="btn-ghost">Send a test</button>
+                <button type="button" data-push-disable class="btn-ghost">Turn off</button>
             </div>
         </div>
 
@@ -50,15 +32,15 @@
             </button>
         </div>
 
-        <div data-push-state="denied" class="hidden p-4 bg-background">
+        <div data-push-state="denied" class="hidden">
             <p class="text-sm">
                 Your browser is blocking notifications for this site. The page cannot
                 undo that — re-allow them in the browser's site settings, then reload.
             </p>
         </div>
 
-        <div data-push-state="ios-install" class="hidden p-4 bg-background space-y-2">
-            <p class="text-sm font-medium">Add TTStats to your Home Screen first</p>
+        <div data-push-state="ios-install" class="hidden space-y-2">
+            <p class="text-heading">Add TTStats to your Home Screen first</p>
             <p class="text-sm text-muted-foreground">
                 On iPhone and iPad, notifications only work once the app is installed.
                 Tap <span class="font-medium">Share</span>, then
@@ -67,11 +49,11 @@
             </p>
         </div>
 
-        <div data-push-state="unsupported" class="hidden p-4 bg-background">
+        <div data-push-state="unsupported" class="hidden">
             <p class="text-sm">This browser doesn't support push notifications.</p>
         </div>
 
-        <div data-push-state="unconfigured" class="hidden p-4 bg-background">
+        <div data-push-state="unconfigured" class="hidden">
             <p class="text-sm">
                 Push isn't configured on this server — no VAPID keys are set. You'll
                 keep getting notifications by email.
@@ -79,52 +61,42 @@
         </div>
 
         <p data-push-status class="hidden mt-3 text-sm text-muted-foreground" role="status" aria-live="polite"></p>
-    </div>
 
-    <!-- What to send ------------------------------------------------------ -->
-    <form method="post" class="surface p-6">
+        <p class="text-sm">Turning notifications on needs JavaScript.</p>
+        <script>document.currentScript.previousElementSibling.hidden = true;</script>
+        <p class="mt-3 text-[12.5px] font-semibold text-muted-foreground">Each phone or computer is turned on separately.</p>
+      </div>
+    </section>
+
+    <section>
+      {% include 'pingpong/_section.html' with title="What to send" only %}
+      <form method="post" class="surface p-4">
         {% csrf_token %}
-        <h3 class="text-heading mb-1">What to send</h3>
-        <p class="text-muted-foreground mb-4 text-sm">
-            These apply to all your devices. Anything you mute here still reaches
-            you by email.
-        </p>
+        {% for value, label, enabled in kinds %}
+        <label class="flex min-h-[44px] cursor-pointer items-center gap-3">
+            <input type="checkbox" name="{{ value }}" {% if enabled %}checked{% endif %} class="h-5 w-5 flex-none">
+            <span class="text-[15px]">{{ label }}</span>
+        </label>
+        {% endfor %}
+        <p class="mt-2 text-[12.5px] font-semibold text-muted-foreground">For all your devices. What you turn off still comes by email.</p>
+        <button type="submit" class="btn-paddle mt-4 w-full bg-paddle-600">Save preferences</button>
+      </form>
+    </section>
 
-        <div>
-            {% for value, label, enabled in kinds %}
-            <label class="flex min-h-[44px] items-center gap-3 cursor-pointer">
-                <input type="checkbox" name="{{ value }}" {% if enabled %}checked{% endif %}
-                    class="w-5 h-5 flex-none border-input text-primary focus:ring-ring">
-                <span class="text-sm">{{ label }}</span>
-            </label>
-            {% endfor %}
-        </div>
-
-        <button type="submit" class="btn-paddle mt-5 bg-paddle-600">
-            Save preferences
-        </button>
-    </form>
-
-    <!-- Registered devices ------------------------------------------------ -->
     {% if subscriptions %}
-    <div class="surface p-6">
-        <h3 class="text-heading mb-4">Registered devices</h3>
-        <ul class="space-y-3">
-            {% for sub in subscriptions %}
-            <li class="flex items-start justify-between gap-4 text-sm">
-                <div class="min-w-0">
-                    <p class="truncate">{{ sub.user_agent|default:"Unknown device" }}</p>
-                    <p class="text-muted-foreground text-xs">
-                        Added {{ sub.created_at|date:"j M Y" }}{% if sub.last_success_at %} · last reached {{ sub.last_success_at|date:"j M Y, H:i" }}{% endif %}
-                    </p>
-                </div>
-                {% if sub.failure_count %}
-                <span class="shrink-0 text-xs text-muted-foreground">{{ sub.failure_count }} failed</span>
-                {% endif %}
-            </li>
-            {% endfor %}
-        </ul>
-    </div>
+    <section>
+      {% include 'pingpong/_section.html' with title="Your devices" only %}
+      <ul class="divide-y divide-court-line">
+        {% for sub in subscriptions %}
+        <li class="py-2">
+            <p class="truncate text-[15px] font-extrabold">{{ sub.user_agent|default:"Unknown device" }}</p>
+            <p class="text-[12px] font-semibold text-muted-foreground">
+                Added {{ sub.created_at|date:"j M Y" }}{% if sub.last_success_at %} · last reached {{ sub.last_success_at|date:"j M Y, H:i" }}{% endif %}{% if sub.failure_count %} · {{ sub.failure_count }} failed{% endif %}
+            </p>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
     {% endif %}
 </div>
 {% endblock %}

@@ -23,6 +23,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 export DJANGO_SETTINGS_MODULE=ttstats.settings.e2e
+export E2E_ORIGIN="http://localhost:$PORT" # the passkey ceremony checks it
 unset DATABASE_URL || true
 
 # Throwaway VAPID keypair, committed on purpose.
