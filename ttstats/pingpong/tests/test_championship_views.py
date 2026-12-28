@@ -544,13 +544,14 @@ class TestChampionshipParticipantsFragment:
         assert resp.status_code == 200
         assert 'type="checkbox"' not in resp.content.decode()
 
-    def test_public_championships_keep_the_block_hidden(self):
-        """is_public rides along via hx-include so the swap preserves the
-        current visibility instead of resetting it."""
+    def test_the_block_carries_no_visibility_of_its_own(self):
+        """The page's CSS hides it while "open to the club" is ticked, so a
+        swap cannot reset that, and it is reachable without JavaScript."""
         resp = self._get(
             championship_type=Championship.ChampionshipType.SINGLES, is_public="on"
         )
-        assert "display: none" in resp.content.decode()
+        assert 'data-when="private"' in resp.content.decode()
+        assert "style=" not in resp.content.decode()
 
     def test_requires_login(self):
         resp = Client().get(

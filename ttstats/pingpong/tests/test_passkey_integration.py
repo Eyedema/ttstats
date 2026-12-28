@@ -13,13 +13,13 @@ class TestPasskeyIntegration:
 
         response = client.get(reverse('pingpong:passkey_management'))
         assert response.status_code == 200
-        assert 'Register New Passkey' in response.content.decode()
+        assert 'Add a passkey' in response.content.decode()
 
     def test_login_page_shows_passkey_option(self, client):
         """Login page displays passkey button"""
         response = client.get(reverse('pingpong:login'))
         assert response.status_code == 200
-        assert 'Login with Passkey' in response.content.decode()
+        assert 'Log in with a passkey' in response.content.decode()
 
     def test_password_login_still_works(self, client):
         """Traditional password login unaffected"""

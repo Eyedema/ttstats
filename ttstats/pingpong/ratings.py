@@ -202,6 +202,47 @@ def glicko_movement(match, scope, player):
     )
 
 
+def rating_across(match, scope, player):
+    """{'old', 'new', 'pending'} for `player` across `match`, or None if unrated.
+
+    `new` is rounded as the tables round it, and `old` is `new` less the
+    whole-point change shown everywhere else, so the figures on a page add up.
+    Pending: the projection, the same arithmetic confirming will write. A
+    confirmed match with nothing written in this scope has nothing to show.
+    """
+    move, pending = glicko_movement(match, scope, player), False
+    if move is None and not match.is_confirmed:
+        projection = _guarded_projection(match, scope)
+        updates = projection.updates if projection is not None else ()
+        move = next(
+            ((u.old.rating, u.new.rating) for u in updates if u.player_id == player.pk), None
+        )
+        pending = True
+    if move is None:
+        return None
+    old, new = move
+    shown = round(new)
+    return {"old": shown - glicko_adapter._rounded_change(new, old), "new": shown, "pending": pending}
+
+
+def favourite_sentence(winner_pct, *, plural=False):
+    """What the ratings made of the winning side beforehand, as a sentence.
+
+    Never 0 or 100: they did win, and nobody was certain to.
+    """
+    if winner_pct is None:
+        return ""
+    if winner_pct == 50:
+        return "It was an even match going in."
+    pct = min(99, max(1, winner_pct))
+    article = "an" if pct in (8, 11, 18) or 80 <= pct <= 89 else "a"
+    if pct < 50:
+        return f"An upset: they had {article} {pct}% chance."
+    if plural:
+        return f"The winners were {pct}% favourites."
+    return f"The winner was {article} {pct}% favourite."
+
+
 def players_between(scope, climber, old_rating, new_rating):
     """Players with an account whose Glicko rating in `scope` is strictly between the two."""
     if new_rating <= old_rating:

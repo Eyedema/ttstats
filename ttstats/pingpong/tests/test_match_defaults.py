@@ -169,22 +169,15 @@ class TestNewMatchForm:
 
 @pytest.mark.django_db
 class TestScheduleForm:
-    def _body(self, response, name):
-        """The schedule template writes its own <option>s: read the HTML."""
-        html = response.content.decode()
-        select = html[html.index(f'id="id_{name}"'):].split("</select>")[0]
-        return [
-            part.split('"')[1] for part in select.split("<option ")[1:]
-            if "selected" in part.split(">")[0]
-        ]
-
     def test_opens_on_the_last_opponent_and_location(self, me, rival, auth_client):
         hall = LocationFactory()
         MatchFactory(player1=rival, player2=me, location=hall)
         page = open_form(auth_client(me.user), SCHEDULE)
-        assert self._body(page, "player2") == [str(rival.pk)]
-        assert self._body(page, "location") == [str(hall.pk)]
-        assert self._body(page, "player1") == [str(me.pk)]
+        assert shown(page, "player2", "location") == (str(rival.pk), str(hall.pk))
+        # A member is named, not asked (KAN-184).
+        html = page.content.decode()
+        assert "Me" in html[html.index("data-you"):].split("</div>")[0]
+        assert 'name="player1"' not in html
 
     def test_after_doubles_only_the_location(self, me, rival, auth_client):
         """Scheduling is singles; which of three people is a guess."""
@@ -192,8 +185,7 @@ class TestScheduleForm:
         MatchFactory(is_double=True, location=hall, team1_players=[me, PlayerFactory()],
                      team2_players=[rival, PlayerFactory()])
         page = open_form(auth_client(me.user), SCHEDULE)
-        assert self._body(page, "player2") == []
-        assert self._body(page, "location") == [str(hall.pk)]
+        assert shown(page, "player2", "location") == ("", str(hall.pk))
 
 
 @pytest.mark.django_db

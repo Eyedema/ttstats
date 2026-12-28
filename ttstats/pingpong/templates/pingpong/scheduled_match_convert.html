@@ -1,292 +1,92 @@
 {% extends "pingpong/base.html" %}
-{% load static %}
 {% load icon_tags %}
 
-{% block title %}Record Match Results - {{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }}{% endblock %}
+{% block title %}Record the result: {{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }} - TTStats{% endblock %}
 {% block nav_title %}Record the result{% endblock %}
 
+{% comment %}
+A scheduled match becomes a played one (KAN-184), in the order of
+match_form.html. Who played and when is already known, so a member only checks
+the length; the scores follow on the match's own page. Staff can change the
+players. This form's sides are players 1 and 3 against 2 and 4.
+{% endcomment %}
+
 {% block content %}
-<div class="max-w-3xl mx-auto space-y-6">
-    <!-- Back button -->
-    <div>
-        <a href="{% url 'pingpong:scheduled_match_detail' scheduled_match.pk %}" class="inline-flex items-center gap-2 text-sm font-medium hover:underline min-h-[44px]">
-            {% icon "arrow-left" css="w-4 h-4" %}
-            Back to Scheduled Match
-        </a>
+{% url 'pingpong:scheduled_match_detail' scheduled_match.pk as back_url %}
+<div class="mx-auto max-w-3xl space-y-4">
+  <a href="{{ back_url }}" class="inline-flex min-h-[44px] items-center gap-2 text-[13px] font-extrabold text-muted-foreground">
+    {% icon "arrow-left" size="sm" %}
+    Fixture
+  </a>
+
+  {% if not is_staff %}
+  <div>
+    <p class="break-words text-heading">{{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }}</p>
+    <p class="mt-1 text-sm text-muted-foreground">{% if show_doubles %}Doubles{% else %}Singles{% endif %}</p>
+    {# Errors of fields a member does not see: without this the save fails in silence. #}
+    {% if form.player1.errors or form.player2.errors or form.player3.errors or form.player4.errors %}
+    <p class="mt-1 text-sm text-destructive" role="alert">This match cannot be recorded: one of its players is no longer in the club.</p>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <form method="post" class="space-y-4" novalidate>
+    {% csrf_token %}
+
+    {% if is_staff %}
+    {% include 'pingpong/_field.html' with field=form.is_double label="Format" %}
+    <div class="grid gap-4 md:grid-cols-2">
+      <fieldset class="min-w-0 space-y-4 border-t-2 border-court-line">
+        <legend class="label-cap pr-3">First side</legend>
+        {% include 'pingpong/_field.html' with field=form.player1 label="Player" %}
+        <div class="doubles-only{% if not show_doubles %} hidden{% endif %}">{% include 'pingpong/_field.html' with field=form.player3 label="Partner" %}</div>
+      </fieldset>
+      <fieldset class="min-w-0 space-y-4 border-t-2 border-court-line">
+        <legend class="label-cap pr-3">Second side</legend>
+        {% include 'pingpong/_field.html' with field=form.player2 label="Player" %}
+        <div class="doubles-only{% if not show_doubles %} hidden{% endif %}">{% include 'pingpong/_field.html' with field=form.player4 label="Partner" %}</div>
+      </fieldset>
     </div>
+    {% endif %}
 
-    <!-- Info Banner -->
-    <div class="rounded-lg border-l-4 border-primary bg-primary/10 dark:bg-primary/10 p-4">
-        <div class="flex items-start gap-3">
-            {% icon "info" css="w-5 h-5 text-primary dark:text-primary mt-0.5 flex-shrink-0" %}
-            <div>
-                <p class="text-sm font-semibold text-foreground dark:text-foreground mb-1">
-                    Recording Results for Scheduled Match
-                </p>
-                <p class="text-xs text-foreground dark:text-muted-foreground">
-                    Players and date/time have been pre-filled from the scheduled match. Fill in the match type and best-of settings, then add game scores on the next page.
-                </p>
-            </div>
-        </div>
+    {% include 'pingpong/_field.html' with field=form.best_of label="Length" %}
+    {% include 'pingpong/_form_errors.html' with errors=form.non_field_errors %}
+    {% include 'pingpong/_match_details.html' %}
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div class="space-y-1.5">
+        <button type="submit" aria-describedby="convert-help" class="btn-paddle w-full bg-paddle-600">
+          {% icon "check" size="sm" css="flex-none" %}
+          Save match
+        </button>
+        <p id="convert-help" class="text-xs text-muted-foreground">Next, add the game scores on the match's page.</p>
+      </div>
+      <a href="{{ back_url }}" class="btn-ghost w-full self-start">
+        {% icon "x" size="sm" css="flex-none" %}
+        Cancel
+      </a>
     </div>
-
-    <!-- Form Card -->
-    <div class="rounded-lg border bg-card dark:bg-card">
-        <div class="p-6">
-            <!-- Header -->
-            <div class="flex items-center gap-4 mb-6 pb-6 border-b">
-                <div class="w-14 h-14 rounded-full bg-primary text-primary-foreground flex items-center justify-center flex-shrink-0">
-                    {% icon "clipboard-list" css="w-6 h-6" %}
-                </div>
-                <div>
-                    <h2 class="text-2xl font-bold">Record Match Results</h2>
-                    <p class="text-sm text-muted-foreground">
-                        {{ scheduled_match.side1_label }} vs {{ scheduled_match.side2_label }}
-                    </p>
-                </div>
-            </div>
-
-            <!-- Form -->
-            <form method="post" class="space-y-6">
-                {% csrf_token %}
-
-                <!-- Match Type Toggle -->
-                <div class="space-y-2">
-                    <label for="{{ form.is_double.id_for_label }}" class="text-sm font-medium">
-                        Match Type
-                    </label>
-                    {{ form.is_double }}
-                    {% if form.is_double.errors %}
-                    {% for error in form.is_double.errors %}
-                    <p class="text-sm text-destructive">{{ error }}</p>
-                    {% endfor %}
-                    {% endif %}
-                </div>
-
-                <!-- Players Section -->
-                <div class="space-y-4">
-                    <h3 class="text-base font-semibold border-b pb-2">Players</h3>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <!-- Team 1 -->
-                        <div class="space-y-3 p-4 rounded-md border bg-muted/20">
-                            <p class="text-sm font-medium text-muted-foreground">Team 1</p>
-
-                            <div class="space-y-2">
-                                <label for="{{ form.player1.id_for_label }}" class="text-sm font-medium singles-only">
-                                    Player 1
-                                </label>
-                                <label for="{{ form.player1.id_for_label }}" class="text-sm font-medium doubles-only hidden">
-                                    Player 1 (Team 1)
-                                </label>
-                                {{ form.player1 }}
-                                {% if form.player1.help_text %}
-                                <p class="text-xs text-muted-foreground">{{ form.player1.help_text }}</p>
-                                {% endif %}
-                                {% if form.player1.errors %}
-                                {% for error in form.player1.errors %}
-                                <p class="text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                                {% endif %}
-                            </div>
-
-                            <div class="space-y-2 doubles-only hidden">
-                                <label for="{{ form.player3.id_for_label }}" class="text-sm font-medium">
-                                    Player 2 (Team 1)
-                                </label>
-                                {{ form.player3 }}
-                                {% if form.player3.help_text %}
-                                <p class="text-xs text-muted-foreground">{{ form.player3.help_text }}</p>
-                                {% endif %}
-                                {% if form.player3.errors %}
-                                {% for error in form.player3.errors %}
-                                <p class="text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                                {% endif %}
-                            </div>
-                        </div>
-
-                        <!-- Team 2 -->
-                        <div class="space-y-3 p-4 rounded-md border bg-muted/20">
-                            <p class="text-sm font-medium text-muted-foreground">Team 2</p>
-
-                            <div class="space-y-2">
-                                <label for="{{ form.player2.id_for_label }}" class="text-sm font-medium singles-only">
-                                    Player 2
-                                </label>
-                                <label for="{{ form.player2.id_for_label }}" class="text-sm font-medium doubles-only hidden">
-                                    Player 1 (Team 2)
-                                </label>
-                                {{ form.player2 }}
-                                {% if form.player2.help_text %}
-                                <p class="text-xs text-muted-foreground">{{ form.player2.help_text }}</p>
-                                {% endif %}
-                                {% if form.player2.errors %}
-                                {% for error in form.player2.errors %}
-                                <p class="text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                                {% endif %}
-                            </div>
-
-                            <div class="space-y-2 doubles-only hidden">
-                                <label for="{{ form.player4.id_for_label }}" class="text-sm font-medium">
-                                    Player 2 (Team 2)
-                                </label>
-                                {{ form.player4 }}
-                                {% if form.player4.help_text %}
-                                <p class="text-xs text-muted-foreground">{{ form.player4.help_text }}</p>
-                                {% endif %}
-                                {% if form.player4.errors %}
-                                {% for error in form.player4.errors %}
-                                <p class="text-sm text-destructive">{{ error }}</p>
-                                {% endfor %}
-                                {% endif %}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Match Details Section -->
-                <div class="space-y-4">
-                    <h3 class="text-base font-semibold border-b pb-2">Match Details</h3>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div class="space-y-2">
-                            <label for="{{ form.match_type.id_for_label }}" class="text-sm font-medium">
-                                Match Type <span class="text-destructive">*</span>
-                            </label>
-                            {{ form.match_type }}
-                            {% if form.match_type.errors %}
-                            {% for error in form.match_type.errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-
-                        <div class="space-y-2">
-                            <label for="{{ form.best_of.id_for_label }}" class="text-sm font-medium">
-                                Best Of <span class="text-destructive">*</span>
-                            </label>
-                            {{ form.best_of }}
-                            <p class="text-xs text-muted-foreground">Number of games (odd number, e.g., 3, 5, 7)</p>
-                            {% if form.best_of.errors %}
-                            {% for error in form.best_of.errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-
-                        <div class="space-y-2">
-                            <label for="{{ form.date_played.id_for_label }}" class="text-sm font-medium">
-                                Date & Time Played
-                            </label>
-                            {{ form.date_played }}
-                            <p class="text-xs text-muted-foreground">Pre-filled from scheduled date/time</p>
-                            {% if form.date_played.errors %}
-                            {% for error in form.date_played.errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-
-                        <div class="space-y-2">
-                            <label for="{{ form.location.id_for_label }}" class="text-sm font-medium">
-                                Location
-                            </label>
-                            {{ form.location }}
-                            {% if form.location.errors %}
-                            {% for error in form.location.errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    <div class="space-y-2">
-                        <label for="{{ form.notes.id_for_label }}" class="text-sm font-medium">
-                            Notes
-                        </label>
-                        {{ form.notes }}
-                        {% if form.notes.errors %}
-                        {% for error in form.notes.errors %}
-                        <p class="text-sm text-destructive">{{ error }}</p>
-                        {% endfor %}
-                        {% endif %}
-                    </div>
-                </div>
-
-                <!-- Form Errors -->
-                {% if form.non_field_errors %}
-                <div class="rounded-lg border border-destructive/20 bg-destructive/5 p-4">
-                    <div class="flex items-start gap-3">
-                        {% icon "circle-alert" css="w-5 h-5 text-destructive flex-shrink-0" %}
-                        <div>
-                            {% for error in form.non_field_errors %}
-                            <p class="text-sm text-destructive">{{ error }}</p>
-                            {% endfor %}
-                        </div>
-                    </div>
-                </div>
-                {% endif %}
-
-                <!-- Action Buttons -->
-                <div class="flex flex-col sm:flex-row gap-3 pt-4">
-                    <button type="submit" class="flex-1 inline-flex items-center justify-center gap-2 rounded-md bg-primary text-primary-foreground px-6 py-3 text-sm font-medium hover:bg-primary/90 transition-colors min-h-[44px]">
-                        {% icon "save" css="w-4 h-4" %}
-                        Record Match & Add Games
-                    </button>
-                    <a href="{% url 'pingpong:scheduled_match_detail' scheduled_match.pk %}" class="flex-1 inline-flex items-center justify-center gap-2 rounded-md border border-input bg-background px-6 py-3 text-sm font-medium hover:bg-accent hover:text-accent-foreground transition-colors min-h-[44px]">
-                        Cancel
-                    </a>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Help Card -->
-    <div class="rounded-lg border bg-muted/30">
-        <div class="p-4">
-            <h3 class="text-sm font-semibold mb-2 flex items-center gap-2">
-                {% icon "lightbulb" css="w-4 h-4" %}
-                Next Steps
-            </h3>
-            <ul class="space-y-1 text-xs text-muted-foreground">
-                <li>1. Fill in the match type and best-of settings above</li>
-                <li>2. Click "Record Match & Add Games" to create the match</li>
-                <li>3. You'll be redirected to add individual game scores</li>
-                <li>4. After all games are added, both players will receive confirmation emails</li>
-            </ul>
-        </div>
-    </div>
+  </form>
 </div>
 
+{% if is_staff %}
 <script>
-    // Show/hide doubles fields based on is_double selection
-    document.addEventListener('DOMContentLoaded', function() {
-        const isDoubleField = document.getElementById('{{ form.is_double.id_for_label }}');
-        const doublesFields = document.querySelectorAll('.doubles-only');
-        const singlesFields = document.querySelectorAll('.singles-only');
-
-        function updateFieldVisibility() {
-            const isDouble = isDoubleField.value === 'True';
-            doublesFields.forEach(field => {
-                if (isDouble) {
-                    field.classList.remove('hidden');
-                } else {
-                    field.classList.add('hidden');
-                }
-            });
-            singlesFields.forEach(field => {
-                if (isDouble) {
-                    field.classList.add('hidden');
-                } else {
-                    field.classList.remove('hidden');
-                }
-            });
-        }
-
-        isDoubleField.addEventListener('change', updateFieldVisibility);
-        updateFieldVisibility();
-    });
+  // Presentation only: MatchConvertForm.clean() decides who may play. Hidden
+  // partners are not sent, or a singles match would be refused for them.
+  (function () {
+    const format = document.getElementById('id_is_double');
+    function update() {
+      const isDouble = format.value === 'True';
+      document.querySelectorAll('.doubles-only').forEach(function (row) {
+        row.classList.toggle('hidden', !isDouble);
+        row.querySelector('select').disabled = !isDouble;
+      });
+    }
+    format.addEventListener('change', update);
+    update();
+    // Coming back to this page, the browser restores what was chosen.
+    window.addEventListener('pageshow', update);
+  })();
 </script>
+{% endif %}
 {% endblock %}
