@@ -58,3 +58,7 @@ LIVE_PRESENCE_LOST = int(os.environ.get('E2E_PRESENCE_LOST', '20'))
 # are pytest's (test_club_invites.py, test_shared_scoring.py, test_views.py).
 RATELIMIT_ENABLE = False
 
+
+# The passkey specs run the real ceremony, and the server refuses a page on any
+# other port than the one it was told about.
+OTP_WEBAUTHN_ALLOWED_ORIGINS = [os.environ.get('E2E_ORIGIN', 'http://localhost:8125')]

@@ -265,3 +265,30 @@ class TestCups:
         assert not PlayerRating.all_objects.filter(player__in=cup_players).exists()
         memberships = Player.objects.get(name="E2E Cup Player").user.club_memberships
         assert [m.club.slug for m in memberships.all()] == ["e2e-cup-club"]
+
+
+@pytest.mark.django_db
+class TestAccount:
+    """KAN-184: passkeys, devices, invites and members for the account pages."""
+
+    def test_a_reseed_brings_back_what_a_spec_changed(self):
+        from django.contrib.auth.models import User
+        from django_otp_webauthn.models import WebAuthnCredential
+
+        from pingpong.models import ClubMembership
+
+        _seed()
+        user = User.objects.get(username="e2e-account")
+        WebAuthnCredential.objects.filter(user=user, name="iPhone light").delete()
+        ClubMembership.objects.filter(user__username="e2e-account-admin").update(role="member")
+
+        _seed()
+
+        assert WebAuthnCredential.objects.filter(user=user).count() == 4
+        assert user.push_subscriptions.count() == 2
+        club = user.player.club
+        assert sorted(club.memberships.values_list("role", flat=True)) == [
+            "admin", "member", "owner",
+        ]
+        assert club.invites.count() == 2
+        assert not PlayerRating.all_objects.filter(player=user.player).exists()

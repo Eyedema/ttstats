@@ -82,8 +82,8 @@ function themeReadabilityCases(scheme) {
     test('cards use the theme surface and text colours', async ({ page }) => {
       const panel = page.locator('[data-push-panel]');
       await expect(panel).toHaveCSS('background-color', await token(page, '--court-raised'));
-      await expect(panel.getByRole('heading')).toHaveCSS('color', await token(page, '--bone'));
-      const form = page.locator('main form').filter({ hasText: 'What to send' });
+      await expect(panel).toHaveCSS('color', await token(page, '--bone'));
+      const form = page.locator('main form').filter({ hasText: 'Save preferences' });
       await expect(form).toHaveCSS('background-color', await token(page, '--court-raised'));
       await expect(form.locator('label').first()).toHaveCSS('color', await token(page, '--bone'));
     });

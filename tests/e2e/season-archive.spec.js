@@ -30,7 +30,7 @@ test('the archive lists the season and opens its frozen table', async ({ page })
 
   await page.goto('/pingpong/seasons/');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { name: 'Past seasons' })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Final tables' })).toBeVisible();
   await expectDrawerClosed(page);
 
   const season = main.getByRole('link', { name: /E2E Spring 2025/ });
@@ -38,7 +38,8 @@ test('the archive lists the season and opens its frozen table', async ({ page })
   await season.tap();
 
   await expect(page).toHaveURL(/\/pingpong\/seasons\/\d+\/$/);
-  await expect(main.getByRole('heading', { name: 'E2E Spring 2025' })).toBeVisible();
+  await expect(main.getByRole('heading', { name: 'Final table' })).toBeVisible();
+  await expect(main.getByText('E2E Spring 2025')).toBeVisible();
 
   const table = main.getByRole('list', { name: 'Singles final table' });
   await expect(table).toBeVisible();

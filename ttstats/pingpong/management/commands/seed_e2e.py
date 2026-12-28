@@ -10,12 +10,13 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
+from django_otp_webauthn.models import WebAuthnCredential
 
 from pingpong import live_scoring as ls, point_rollups, services
 from pingpong.models import (
     Championship, Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
     LiveScorer, Location, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating,
-    RatingChange, ScheduledMatch, Season, SeasonStanding, Side,
+    PushSubscription, RatingChange, ScheduledMatch, Season, SeasonStanding, Side,
 )
 
 E2E_USERNAME = "e2e"
@@ -80,6 +81,14 @@ E2E_FINISH_NAMES = (
     "E2E Finisher", "Philippa Finisher-Winterbottom",
     "E2E Finish Rival", "Thaddeus Rival-Featherstonehaugh", "E2E Umpire",
 )
+# The account pages (KAN-184): passkeys and devices to list and delete, and a
+# club of its own to manage. The members have no Player, so they show up nowhere
+# else. Each theme's spec deletes the passkey named after it.
+E2E_ACCOUNT_USERNAME = "e2e-account"
+E2E_ACCOUNT_PASSKEYS = (
+    "iPhone light", "iPhone dark", "iPhone nojs",
+    "Bartholomew Featherstonehaugh-Winterbottom's old security key",
+)
 # Every player the seed rates. A re-seed starts them from scratch.
 E2E_PLAYER_NAMES = (
     "E2E Player", "E2E Opponent", "E2E Momentum", "E2E Seasons Player",
@@ -89,6 +98,7 @@ E2E_PLAYER_NAMES = (
     "E2E History",
     "E2E Cup Player", *E2E_CUP_ENTRANTS,
     *E2E_FINISH_NAMES,
+    "E2E Account Player",
 )
 
 
@@ -196,6 +206,7 @@ class Command(BaseCommand):
         self._seed_history()
         self._seed_cups()
         self._seed_finish()
+        self._seed_account()
 
         # The suite reads these off stdout rather than hard-coding a pk.
         self.stdout.write(f"E2E_USERNAME={E2E_USERNAME}")
@@ -658,6 +669,55 @@ class Command(BaseCommand):
             Game.objects.create(match=match, game_number=n, team1_score=11, team2_score=8)
         for player in players[:2]:
             MatchConfirmation.objects.get_or_create(match=match, player=player)
+
+    def _seed_account(self):
+        """A user with passkeys, devices, invites and club members to manage.
+
+        Everything is rebuilt, so a spec may delete or change any of it. The
+        devices' endpoints are on no push service: nothing is ever sent there.
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-account-club", defaults={"name": "E2E Account Club"}
+        )
+        Club.objects.filter(pk=club.pk).update(name="E2E Account Club", description="")
+        user, _ = User.objects.get_or_create(
+            username=E2E_ACCOUNT_USERNAME, defaults={"email": "e2e-account@example.test"}
+        )
+        user.set_password(E2E_PASSWORD)
+        user.save()
+        user.profile.email_verified = True
+        user.profile.save()
+        me, _ = Player.objects.get_or_create(name="E2E Account Player")
+        me.user = user
+        me.club = club
+        me.save()
+        for username, role in (
+            (E2E_ACCOUNT_USERNAME, ClubRole.OWNER),
+            ("e2e-account-admin", ClubRole.ADMIN),
+            ("bartholomew.featherstonehaugh-winterbottom@example.test", ClubRole.MEMBER),
+        ):
+            member, _ = User.objects.get_or_create(username=username)
+            ClubMembership.objects.update_or_create(
+                club=club, user=member, defaults={"role": role}
+            )
+        ClubInvite.objects.filter(club=club).delete()
+        ClubInvite.issue(club, user, max_uses=5, note="For the Thursday evening regulars and their friends")
+        ClubInvite.issue(club, user, note="Old one").revoke()
+
+        WebAuthnCredential.objects.filter(user=user).delete()
+        for name in E2E_ACCOUNT_PASSKEYS:
+            WebAuthnCredential.objects.create(
+                user=user, name=name, credential_id=name.encode(), public_key=b"e2e"
+            )
+        PushSubscription.objects.filter(user=user).delete()
+        for number, agent in enumerate((
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 "
+            "(KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1", "",
+        )):
+            PushSubscription.objects.create(
+                user=user, endpoint=f"https://push.invalid/e2e-{number}", p256dh="e2e",
+                auth="e2e", user_agent=agent, failure_count=number,
+            )
 
     def _seed_cups(self):
         """One running and one finished championship, and two open for entries.

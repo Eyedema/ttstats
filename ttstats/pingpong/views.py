@@ -48,7 +48,7 @@ logger = logging.getLogger(__name__)
 from ttstats.middleware import get_current_club
 
 from . import championships, live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings, seasons
-from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
+from .forms import GameForm, HeadToHeadForm, LoginForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
     ChampionshipCreateForm, ChampionshipEditForm, ChampionshipFilterForm, ChampionshipPartnerForm, ScheduledMatchEditForm, LeaderboardScopeForm, PlayerForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
@@ -2774,6 +2774,7 @@ class CustomLoginView(LoginView):
     """
 
     template_name = "registration/login.html"
+    authentication_form = LoginForm
     redirect_authenticated_user = True
 
     def get_success_url(self):
@@ -4396,7 +4397,13 @@ class ClubSettingsView(ClubAdminRequiredMixin, View):
             if viewer.outranks(m) and not (m.is_owner and owners <= 1)
         }
 
-        from .forms import ClubInviteForm
+        from .forms import ClubInviteForm, ClubRoleForm
+
+        for m in memberships:
+            if m.pk in actionable_ids:
+                m.role_form = ClubRoleForm(
+                    initial={"role": m.role}, auto_id=f"id_member_{m.pk}_%s"
+                )
 
         return {
             "club": self.club,
@@ -4410,7 +4417,6 @@ class ClubSettingsView(ClubAdminRequiredMixin, View):
             "memberships": memberships,
             "viewer_membership": viewer,
             "actionable_ids": actionable_ids,
-            "role_choices": ClubRole.choices,
         }
 
     def post(self, request):
