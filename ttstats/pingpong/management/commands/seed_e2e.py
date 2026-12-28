@@ -4,7 +4,7 @@ The e2e suite drives the real app in a real browser engine, so it needs a
 known user and a known live match to point at. Refuses to run unless DEBUG is
 on, because it creates an account with a published password.
 """
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -14,8 +14,8 @@ from django.utils import timezone
 from pingpong import live_scoring as ls, point_rollups, services
 from pingpong.models import (
     Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
-    LiveScorer, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating, Season,
-    SeasonStanding, Side,
+    LiveScorer, Location, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating,
+    ScheduledMatch, Season, SeasonStanding, Side,
 )
 
 E2E_USERNAME = "e2e"
@@ -49,11 +49,19 @@ E2E_EXPIRED_LOBBY_TOKEN = "e2e0expired0lobby000000000000000"
 E2E_READER = "e2e-reader"
 E2E_READER_B = "e2e-reader-b"
 E2E_READER_OFF = "e2e-reader-off"
+# The calendar user (KAN-177): long names, doubles and a busy day, in a club of
+# their own so nobody else's Today or table shows these matches.
+E2E_CALENDAR_USERNAME = "e2e-calendar"
+E2E_CALENDAR_NAMES = (
+    "Bartholomew Oyelaran-Winterbottom", "Anastasia Konstantinopoulou",
+    "Maximiliano Featherstonehaugh",
+)
 # Every player the seed rates. A re-seed starts them from scratch.
 E2E_PLAYER_NAMES = (
     "E2E Player", "E2E Opponent", "E2E Momentum", "E2E Seasons Player",
     "E2E Glicko Player", "E2E Chaos", "E2E Partner",
     "E2E Reader", "E2E Reader B", "E2E Reader Off",
+    "E2E Calendar Player", *E2E_CALENDAR_NAMES,
 )
 
 
@@ -157,6 +165,7 @@ class Command(BaseCommand):
 
         archived_season = self._seed_archived_season(club, user, player, opponent)
         reader_match = self._seed_readers(second)
+        self._seed_calendar()
 
         # The suite reads these off stdout rather than hard-coding a pk.
         self.stdout.write(f"E2E_USERNAME={E2E_USERNAME}")
@@ -355,6 +364,76 @@ class Command(BaseCommand):
             for fmt, who, name, rank, rating, matches, wins, losses in rows
         )
         return season
+
+    def _seed_calendar(self):
+        """The calendar user (KAN-177): what is ahead, and a month to page to.
+
+        Two matches in the next days and four on the 15th of next month (more
+        than a day cell of the desktop grid shows), so the specs hold on any
+        date they run. Played matches are on today's date, one of each result
+        and one doubles. They are written in bulk, past the rating signals:
+        the clubs flag is off here, so a rated one would show up in the
+        tables other specs assert ("Nobody is rated here yet", doubles).
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-calendar-club", defaults={"name": "E2E Calendar Club"}
+        )
+        user, _ = User.objects.get_or_create(
+            username=E2E_CALENDAR_USERNAME,
+            defaults={"email": "e2e-calendar@example.test"},
+        )
+        user.set_password(E2E_PASSWORD)
+        user.save()
+        user.profile.email_verified = True
+        user.profile.save()
+        ClubMembership.objects.get_or_create(
+            club=club, user=user, defaults={"role": ClubRole.MEMBER}
+        )
+
+        def player(name):
+            who, _ = Player.objects.get_or_create(name=name)
+            who.club = club
+            who.save()
+            return who
+
+        me = player("E2E Calendar Player")
+        me.user = user
+        me.save()
+        bart, ana, max_ = (player(name) for name in E2E_CALENDAR_NAMES)
+        hall, _ = Location.objects.get_or_create(
+            name="Riverside Community Sports Hall", defaults={"club": club}
+        )
+
+        ScheduledMatch.all_objects.filter(club=club).delete()
+        today = timezone.localdate()
+        busy = (today.replace(day=1) + timedelta(days=32)).replace(day=15)
+        for day, hour, side1, side2 in (
+            (today + timedelta(days=1), 20, [me, bart], [ana, max_]),
+            (today + timedelta(days=2), 19, [ana], [me]),
+            (busy, 18, [me], [bart]),
+            (busy, 19, [me], [ana]),
+            (busy, 20, [me, ana], [bart, max_]),
+            (busy, 21, [me], [max_]),
+        ):
+            scheduled = ScheduledMatch.all_objects.create(
+                club=club, location=hall, scheduled_date=day, scheduled_time=time(hour, 30)
+            )
+            services.set_scheduled_match_sides(scheduled, side1, side2)
+
+        for winners, losers in (([me], [bart]), ([ana], [me]), ([me, bart], [ana, max_])):
+            match = Match.all_objects.create(
+                club=club, best_of=3, location=hall, is_double=len(winners) > 1
+            )
+            services.set_match_sides(match, winners, losers)
+            Game.objects.bulk_create(
+                Game(match=match, game_number=n, team1_score=11, team2_score=8, winner_side=Side.ONE)
+                for n in (1, 2)
+            )
+            MatchConfirmation.objects.bulk_create(
+                MatchConfirmation(match=match, player=who) for who in winners + losers
+            )
+            match.invalidate_confirmation_state()
+            match.recompute()
 
     def _seed_readers(self, second):
         """The offline-reading users (KAN-133) and one confirmed match.

@@ -1,0 +1,14 @@
+{% load player_tags %}
+{% comment %}
+One match inside a day of the calendar's desktop grid: two short lines, the
+name cut with an ellipsis and in full in the tooltip and for screen readers.
+
+Context: `match`, as for `_calendar_row.html`.
+{% endcomment %}
+<a href="{% if match.is_scheduled %}{% url 'pingpong:scheduled_match_detail' match.pk %}{% else %}{% url 'pingpong:match_detail' match.pk %}{% endif %}" title="{{ match.heading }}{% if match.partner %}, with {{ match.partner }}{% endif %}" class="mt-1 flex min-h-[44px] items-center gap-1.5">
+  <span class="{% if match.viewer_side %}{{ match.other_player|hue }}{% else %}{{ match.first_player|hue }}{% endif %} hue-bar w-1"></span>
+  <span class="min-w-0 flex-1">
+    <span class="block truncate text-[13px] font-extrabold leading-tight">{{ match.heading }}</span>
+    <span class="block truncate text-[11px] font-semibold text-muted-foreground">{% if match.is_scheduled %}{% if match.match_id %}Not confirmed{% else %}<span class="sr-only">Scheduled. </span>At {{ match.scheduled_time|time:"H:i" }}{% endif %}{% else %}{% if not match.viewer_side or not match.winner_side %}Played{% elif match.winner_side == match.viewer_side %}Won{% else %}Lost{% endif %} {% if match.viewer_side == 2 %}{{ match.team2_score }}–{{ match.team1_score }}{% else %}{{ match.team1_score }}–{{ match.team2_score }}{% endif %}{% endif %}</span>
+  </span>
+</a>

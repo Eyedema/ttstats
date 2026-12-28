@@ -123,6 +123,11 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   for a doubles-only player); `_rating_lists` holds the others. The form strip
   is the whole record, so it never links to a match. "Closest next" takes only
   achievements that count up, never a best-ever figure like a win streak.
+- **The calendar is rendered twice from the same rows** (KAN-177): a list of
+  the days with matches below `lg`, a Monday-first `<table>` from `lg`; CSS
+  hides one, from assistive technology too. Phone names wrap, grid names cut.
+  Dates, never "tomorrow": the page is saved offline. A bad `?month=&year=` is
+  this month, never a 500. `calendar*.spec.js`, `test_calendar.py`.
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
   format through a rendered `LeaderboardScopeForm` with
   `hx-trigger="change, submit"` (no `from:` selector to break).
