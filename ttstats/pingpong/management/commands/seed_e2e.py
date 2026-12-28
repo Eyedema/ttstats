@@ -4,7 +4,7 @@ The e2e suite drives the real app in a real browser engine, so it needs a
 known user and a known live match to point at. Refuses to run unless DEBUG is
 on, because it creates an account with a published password.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from pingpong import live_scoring as ls, point_rollups, services
 from pingpong.models import (
-    Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
+    Championship, Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
     LiveScorer, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating, Season,
     SeasonStanding, Side,
 )
@@ -49,11 +49,16 @@ E2E_EXPIRED_LOBBY_TOKEN = "e2e0expired0lobby000000000000000"
 E2E_READER = "e2e-reader"
 E2E_READER_B = "e2e-reader-b"
 E2E_READER_OFF = "e2e-reader-off"
+# All matches (KAN-179): a member alone in a club with three pages of history,
+# every state a row can be in. Dated long ago, so none of it reaches a Today.
+E2E_HISTORY_USERNAME = "e2e-history"
+E2E_LONG_NAME = "Maximiliana Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh"
 # Every player the seed rates. A re-seed starts them from scratch.
 E2E_PLAYER_NAMES = (
     "E2E Player", "E2E Opponent", "E2E Momentum", "E2E Seasons Player",
     "E2E Glicko Player", "E2E Chaos", "E2E Partner",
     "E2E Reader", "E2E Reader B", "E2E Reader Off",
+    "E2E History",
 )
 
 
@@ -157,6 +162,7 @@ class Command(BaseCommand):
 
         archived_season = self._seed_archived_season(club, user, player, opponent)
         reader_match = self._seed_readers(second)
+        self._seed_history()
 
         # The suite reads these off stdout rather than hard-coding a pk.
         self.stdout.write(f"E2E_USERNAME={E2E_USERNAME}")
@@ -419,6 +425,85 @@ class Command(BaseCommand):
         for p in (me, opponent):
             MatchConfirmation.objects.get_or_create(match=match, player=p)
         return match
+
+    def _seed_history(self):
+        """24 matches for the All matches specs (KAN-179), three pages of ten.
+
+        Page 1 ends inside February 2026 and page 2 inside December 2025, so
+        both months repeat their heading on the next page; page 3 also has a
+        December of another year. One more match is live, and so is not listed.
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-history-club", defaults={"name": "E2E History Club"}
+        )
+
+        def member(name, username=None):
+            player, _ = Player.objects.get_or_create(name=name)
+            if username:
+                user, _ = User.objects.get_or_create(
+                    username=username, defaults={"email": f"{username}@example.test"}
+                )
+                user.set_password(E2E_PASSWORD)
+                user.save()
+                user.profile.email_verified = True
+                user.profile.save()
+                ClubMembership.objects.get_or_create(
+                    club=club, user=user, defaults={"role": ClubRole.MEMBER}
+                )
+                player.user = user
+            player.club = club
+            player.save()
+            return player
+
+        me = member("E2E History", E2E_HISTORY_USERNAME)
+        ada = member("Ada Rossi", "e2e-history-ada")
+        bruno, chiara = member("Bruno Keller"), member("Chiara Lombardi")
+        long, gone = member(E2E_LONG_NAME), member("Gone Player")
+        cup, _ = Championship.all_objects.get_or_create(
+            club=club, name="Winter Cup", defaults={"start_date": date(2026, 1, 1)}
+        )
+
+        def play(day, side1, side2, *, score=(3, 1), confirm=True, **fields):
+            match = Match.all_objects.create(
+                club=club, best_of=5, is_double=len(side1) > 1,
+                date_played=datetime(*day, 19, 30, tzinfo=dt_timezone.utc), **fields,
+            )
+            services.set_match_sides(match, side1, side2)
+            # The loser's games first: the match ends with the winner's last.
+            winners = sorted([1] * score[0] + [2] * score[1], key=lambda s: score[s - 1])
+            for n, side in enumerate(winners, start=1):
+                won = (11, 7) if side == 1 else (7, 11)
+                Game.objects.create(
+                    match=match, game_number=n, team1_score=won[0], team2_score=won[1]
+                )
+            if match.winner_side:
+                for p in (*side1, *side2) if confirm else (me,):
+                    MatchConfirmation.objects.get_or_create(match=match, player=p)
+            return match
+
+        play((2026, 3, 21), [me], [bruno], score=(1, 0))
+        play((2026, 3, 20), [me], [ada], confirm=False)
+        play((2026, 3, 18), [me, ada], [bruno, chiara], score=(2, 3))
+        play((2026, 3, 14), [bruno], [me], score=(0, 3), championship=cup, match_type="tournament")
+        play((2026, 3, 11), [ada], [me], match_type="practice")
+        play((2026, 3, 7), [me], [gone], score=(3, 0))
+        play((2026, 3, 2), [long], [me], score=(3, 2))
+        play((2026, 2, 27), [me, long], [ada, chiara], score=(3, 2), match_type="practice")
+        play((2026, 2, 21), [me], [chiara], score=(3, 0), match_type="tournament")
+        play((2026, 2, 14), [ada], [me], score=(1, 3))
+        for day in (
+            (2026, 2, 7), (2026, 2, 3), (2026, 1, 28), (2026, 1, 24), (2026, 1, 17),
+            (2026, 1, 9), (2025, 12, 29), (2025, 12, 22), (2025, 12, 18), (2025, 12, 13),
+            (2025, 12, 6), (2025, 12, 1), (2025, 11, 20), (2024, 12, 20),
+        ):
+            play(day, [me], [ada], score=(3, 1) if day[2] % 2 else (2, 3))
+        gone.delete()
+
+        live = Match.all_objects.create(
+            club=club, best_of=5, is_live=True, scorekeeper=me,
+            live_state=ls.initial_state(5),
+        )
+        services.set_match_sides(live, [me], [ada])
 
     def _seed_completed_live_match(self, player):
         """A FINISHED live-scored match, so the momentum specs have a chart.
