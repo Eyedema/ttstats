@@ -116,19 +116,27 @@ async function openMomentumMatch(page) {
   return href;
 }
 
+/** Show the page of the player list that has `name`, and return their row.
+ *  Ten to a page, and the seed grows, so nobody is on page 1 for good.
+ */
+async function findPlayerRow(page, name) {
+  for (let number = 1; ; number += 1) {
+    await page.goto(`/pingpong/players/?page=${number}`);
+    const row = page.locator('[data-player-row]').filter({ hasText: name });
+    if (await row.count()) return row.first();
+    if (!(await page.locator('main a', { hasText: 'Next' }).count())) {
+      throw new Error('No player named ' + name + ' in the player list');
+    }
+  }
+}
+
 /** Open a player's detail page by name.
  *
  *  A row of the player list is one link (KAN-175). Read its href and navigate:
  *  a fixed tab bar may cover the row, which would swallow a tap.
  */
 async function openPlayerByName(page, name) {
-  await page.goto('/pingpong/players/');
-  const href = await page
-    .locator('[data-player-row]')
-    .filter({ hasText: name })
-    .first()
-    .getAttribute('href');
-  if (!href) throw new Error('No player named ' + name + ' in the player list');
+  const href = await (await findPlayerRow(page, name)).getAttribute('href');
   await page.goto(href);
   return href;
 }
@@ -371,6 +379,7 @@ module.exports = {
   liveState,
   syncFromAnotherDevice,
   openMomentumMatch,
+  findPlayerRow,
   openPlayerByName,
   PROD_CSP,
   applyProdCSP,
