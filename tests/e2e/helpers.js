@@ -105,21 +105,12 @@ async function waitForDrawerSettled(page) {
     .toBe(0);
 }
 
-/** Open the seeded completed live-scored match ("E2E Momentum").
- *
- *  The match list links to a match by icon only, so there is no accessible
- *  name to match on -- `getByRole('link', {name: /E2E Momentum/})` finds the
- *  PLAYER link and lands on player detail, where every later assertion then
- *  fails for the wrong reason. Read the row's href instead, which also works
- *  at a viewport where the table is laid out differently.
- */
+/** Open the seeded completed live-scored match ("E2E Momentum"): the row of
+ *  the match list that names them is itself the link (KAN-179). */
 async function openMomentumMatch(page) {
   await page.goto('/pingpong/matches/');
-  const row = page.locator('tr').filter({ hasText: 'E2E Momentum' }).first();
-  const href = await row
-    .locator('a[href^="/pingpong/matches/"]:not([href*="edit"])')
-    .first()
-    .getAttribute('href');
+  const row = page.locator('main [data-match-row]').filter({ hasText: 'E2E Momentum' }).first();
+  const href = await row.getAttribute('href');
   if (!href) throw new Error('No seeded momentum match in the match list');
   await page.goto(href);
   return href;

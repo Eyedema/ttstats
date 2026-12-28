@@ -54,9 +54,9 @@ class TestMatchListViewPerformance:
         # 3.   COUNT for pagination
         # 4.   Base Match query with select_related
         # 5.   Participants + player + user + profile, in one prefetch
-        # 6.   Games
-        # 7.   Confirmations
-        # Total ~10. Was ~27 when players were reached through three separate
+        # Total 12 with the nav's own counts. Games and confirmations are no
+        # longer loaded, nor a second COUNT (KAN-179): the score and the state
+        # are stored on the match. Was ~27 when players were reached through three separate
         # team prefetches and the template called Team.__str__ per row.
         # +1 since KAN-19: the nav renders the active club's name on every
         # page, which costs one indexed membership lookup. It is memoized for
@@ -64,16 +64,16 @@ class TestMatchListViewPerformance:
         # is active, what role) -- the alternative was three separate queries.
         # Raising the ceiling deliberately rather than hiding the cost.
         print(f"\nQuery count: {query_count}")
-        print(f"Expected: <= 15 queries")
+        print(f"Expected: <= 13 queries")
 
-        if query_count > 15:
+        if query_count > 13:
             print("\n\nAll queries:")
             for i, q in enumerate(context.captured_queries):
                 print(f"\n{i+1}. {q['sql']}")
 
-        assert query_count <= 15, (
+        assert query_count <= 13, (
             f"Too many queries: {query_count}. "
-            f"Expected <= 15 with participant prefetching. "
+            f"Expected <= 13 with participant prefetching. "
             f"(Note: This is still much better than the original 300-500 queries!)"
         )
 
@@ -163,4 +163,4 @@ class TestMatchListViewPerformanceForRegularUser:
         assert len(pks) == len(set(pks))
         print(f"\nRegular-user query count: {len(context.captured_queries)}")
         # See the note on the ceiling above: +1 for the nav's club lookup.
-        assert len(context.captured_queries) <= 15
+        assert len(context.captured_queries) <= 13

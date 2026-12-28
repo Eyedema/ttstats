@@ -16,7 +16,10 @@ a win nobody has confirmed yet is not green.
 42px rhythm.
 
 Context: `match`. Optional: `pov` (a Player), `date_format` (default "D d"),
-`partner` (a Player, with `pov`: "with Bob" under the opponents in doubles).
+`partner` (a Player, with `pov`: "with Bob" under the opponents in doubles),
+`details` (without `pov`, for a history: names whole, "Ada beat Bob", and a
+second line with what is unusual: the state, the cup, a type that is not
+casual). `details` reads `match.championship`: select_related it.
 {% endcomment %}
 {% with side=pov|side_in:match %}
 <a href="{% url 'pingpong:match_detail' match.pk %}" class="-mb-0.5 flex items-center gap-3 py-2.5 pb-3" data-match-row>
@@ -26,6 +29,21 @@ Context: `match`. Optional: `pov` (a Player), `date_format` (default "D d"),
   <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">vs {% if side == 1 %}{{ match.cached_side2_label }}{% else %}{{ match.cached_side1_label }}{% endif %}{% if partner %}<span class="block truncate text-[12px] text-muted-foreground">with {{ partner.name }}</span>{% endif %}</span>
   <span class="n text-[15px]">{% if side == 1 %}{{ match.team1_score }}–{{ match.team2_score }}{% else %}{{ match.team2_score }}–{{ match.team1_score }}{% endif %}</span>
   <span class="flex-none text-[10px] font-extrabold uppercase tracking-[0.12em] {% if not match.winner_side %}text-muted-foreground">Unfinished{% elif match.winner_side != side %}text-paddle">Lost{% elif match.is_confirmed %}text-confirmed">Won{% else %}">Won{% endif %}</span>
+  {% elif details %}
+  <span class="min-w-0 flex-1 break-words text-[13.5px] font-semibold">
+    <span class="{% if match.winner_side == 1 %}font-extrabold{% else %}text-muted-foreground{% endif %}">{% if match.cached_player1 %}{{ match.cached_side1_label }}{% else %}a deleted player{% endif %}</span>
+    <span class="text-muted-foreground">{% if match.winner_side == 1 %}beat{% elif match.winner_side == 2 %}lost to{% else %}v{% endif %}</span>
+    <span class="{% if match.winner_side == 2 %}font-extrabold{% else %}text-muted-foreground{% endif %}">{% if match.cached_player2 %}{{ match.cached_side2_label }}{% else %}a deleted player{% endif %}</span>
+    {% if match.is_live %}<span class="label-live block">Live now</span>
+    {% elif not match.winner_side or not match.is_confirmed or match.championship or match.match_type != "casual" %}
+    <span class="block text-[12px] text-muted-foreground">
+      {% if not match.winner_side %}Unfinished{% elif not match.is_confirmed %}Waiting for confirmation{% endif %}
+      {% if match.championship or match.match_type != "casual" %}{% if not match.winner_side or not match.is_confirmed %}·{% endif %}
+      {% firstof match.championship.name match.get_match_type_display %}{% endif %}
+    </span>
+    {% endif %}
+  </span>
+  {% if not match.is_live %}<span class="n text-[15px]">{{ match.team1_score }}–{{ match.team2_score }}</span>{% endif %}
   {% else %}
   <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">
     <span class="{% if match.winner_side != 1 %}text-muted-foreground{% endif %}">{{ match.cached_side1_label }}</span>

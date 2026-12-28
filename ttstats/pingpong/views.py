@@ -216,80 +216,16 @@ class MatchListView(LoginRequiredMixin, ListView):
     def get_queryset(self):
         return (
             Match.objects.all()
-            .select_related("location", "championship")
-            .prefetch_related(
-                participants_prefetch(),
-                "games",
-                "confirmations",
-            )
-            .order_by("-date_played")
+            .select_related("championship")
+            .prefetch_related(participants_prefetch())
+            # pk: matches at the same moment stay on one page each.
+            .order_by("-date_played", "-pk")
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-
-        # Cache scores using prefetched games data to avoid N+1 queries
-        # Games are already loaded via prefetch_related, so this is free
-        page_obj = context.get('page_obj')
-        if page_obj:
-            matches = page_obj.object_list
-        else:
-            matches = context.get('matches', [])
-
-        for match in matches:
-            # Force evaluation of prefetched data and cache as lists
-            # This prevents template from triggering new queries
-            games = list(match.games.all())
-            match.cached_team1_score = sum(
-                1 for g in games if g.winner_side == Side.ONE
-            )
-            match.cached_team2_score = sum(
-                1 for g in games if g.winner_side == Side.TWO
-            )
-
-            # Cache side players as lists to avoid queries in template
+        for match in context["matches"]:
             cache_side_players(match)
-
-            # Cache winner players and label
-            if match.winner_side == Side.ONE:
-                match.cached_winner_players = match.cached_team1_players
-                match.cached_winner_label = match.cached_side1_label
-            elif match.winner_side == Side.TWO:
-                match.cached_winner_players = match.cached_team2_players
-                match.cached_winner_label = match.cached_side2_label
-            else:
-                match.cached_winner_players = []
-                match.cached_winner_label = ""
-
-            # Cache match_confirmed status to avoid N+1 queries
-            # This replicates the logic from Match.team1_confirmed and Match.team2_confirmed
-            # but uses the already-prefetched data
-            confirmations = list(match.confirmations.all())
-            confirmed_ids = {c.id for c in confirmations}
-
-            # Team 1 confirmation check
-            team1_verified_players = [
-                p for p in match.cached_team1_players
-                if p.user and hasattr(p.user, 'profile') and p.user.profile.email_verified
-            ]
-            team1_ids = {p.id for p in team1_verified_players}
-            team1_all_unverified = len(team1_verified_players) == 0
-            team1_confirmed = (team1_ids.issubset(confirmed_ids)) or team1_all_unverified
-
-            # Team 2 confirmation check
-            team2_verified_players = [
-                p for p in match.cached_team2_players
-                if p.user and hasattr(p.user, 'profile') and p.user.profile.email_verified
-            ]
-            team2_ids = {p.id for p in team2_verified_players}
-            team2_all_unverified = len(team2_verified_players) == 0
-            team2_confirmed = (team2_ids.issubset(confirmed_ids)) or team2_all_unverified
-
-            match.cached_match_confirmed = team1_confirmed and team2_confirmed
-
-        # Add total count for stats display (not just paginated count)
-        context['total_matches'] = self.get_queryset().count()
-
         return context
 
 

@@ -64,7 +64,8 @@ test.describe('bottom tab bar', () => {
     // disagree -- this asserts the token is actually applied.
     // A page long enough to scroll: on one that fits the screen this passes
     // whatever the padding is, so the guard below makes that a failure.
-    await page.goto('/pingpong/matches/');
+    // Not a list: how long one is depends on the seed and the row height.
+    await page.goto('/pingpong/ratings/');
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
 

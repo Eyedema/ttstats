@@ -16,7 +16,9 @@ from pingpong.models import Achievement, Match, MatchParticipant
 from pingpong.player_hues import HUE_COUNT
 from pingpong.views import cache_side_players, participants_prefetch
 
-from .conftest import GameFactory, MatchFactory, PlayerFactory, confirm_match
+from .conftest import (
+    ChampionshipFactory, GameFactory, MatchFactory, PlayerFactory, confirm_match, live_match,
+)
 
 LONG_NAME = "Maximiliana Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh"
 
@@ -189,6 +191,31 @@ class TestMatchRow:
         match = finished_match([PlayerFactory()], [PlayerFactory()])
         assert "5 Dec" in render("_match_row", match=match, date_format="j M")
 
+    def test_details_leaves_the_plain_row_alone(self):
+        """`details` is asked for: Today and the player pages keep one line."""
+        cup = ChampionshipFactory(name="Winter Cup")
+        match = finished_match([PlayerFactory(name="Ada")], [PlayerFactory(name="Bob")])
+        Match.objects.filter(pk=match.pk).update(championship=cup, is_confirmed=False)
+        match = prepared(match)
+        assert text_of(render("_match_row", match=match)) == "Sat 05 Ada v Bob 3–0 , won by Ada"
+        assert text_of(render("_match_row", match=match, details=True)) == (
+            "Sat 05 Ada beat Bob Waiting for confirmation · Winter Cup 3–0"
+        )
+
+    def test_details_of_a_match_being_scored_now(self):
+        """The one amber row. No score: the caches stay at 0-0 while it is live."""
+        match = live_match(PlayerFactory(name="Ada"), PlayerFactory(name="Bob"))
+        match = cache_side_players(
+            Match.live_objects.prefetch_related(participants_prefetch()).get(pk=match.pk)
+        )
+        html = render("_match_row", match=match, details=True, date_format="j M")
+        assert text_of(html).endswith("Ada v Bob Live now")
+        assert "label-live" in html
+
+    def test_details_is_not_amber_otherwise(self):
+        match = finished_match([PlayerFactory()], [PlayerFactory()], games=1)
+        assert not re.search(r"live|ball|warning", render("_match_row", match=match, details=True))
+
     def test_no_queries_however_long_the_list(self, django_assert_num_queries):
         ada = PlayerFactory(name="Ada")
         for _ in range(6):
@@ -203,6 +230,7 @@ class TestMatchRow:
             for match in rows:
                 render("_match_row", match=match)
                 render("_match_row", match=match, pov=ada)
+                render("_match_row", match=match, details=True)
 
 
 class TestEmpty:

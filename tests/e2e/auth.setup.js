@@ -16,6 +16,9 @@ const PARTNER_AUTH_FILE = path.join(__dirname, '.auth', 'partner.json');
 // The calendar user (KAN-177): scheduled matches with long names and doubles.
 const CALENDAR_AUTH_FILE = path.join(__dirname, '.auth', 'calendar.json');
 
+// Three pages of old matches in every state (KAN-179).
+const HISTORY_AUTH_FILE = path.join(__dirname, '.auth', 'history.json');
+
 async function authenticate(page, username, file) {
   await page.goto('/accounts/login/');
   await page.fill('input[name="username"]', username);
@@ -66,6 +69,14 @@ setup('authenticate the calendar user', async ({ browser }) => {
   await context.close();
 });
 
+setup('authenticate the history user', async ({ browser }) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await authenticate(page, 'e2e-history', HISTORY_AUTH_FILE);
+  await context.close();
+});
+
 module.exports = {
   AUTH_FILE, SEASONS_AUTH_FILE, GLICKO_AUTH_FILE, PARTNER_AUTH_FILE, CALENDAR_AUTH_FILE,
+  HISTORY_AUTH_FILE,
 };
