@@ -421,12 +421,15 @@ class TestPagesSurviveADeletedPlayer:
         resp = client.get(reverse("pingpong:player_detail", args=[keeper.pk]))
         assert resp.status_code == 200
 
-    def test_the_surviving_player_is_still_linked(self):
-        """Degrading must not cost the players who are still there."""
-        client, _ = self._match_then_delete_one_player()
+    def test_the_match_is_still_listed_with_the_surviving_player(self):
+        """Degrading must not cost the players who are still there. The row
+        opens the match (KAN-179); that page links to the player."""
+        client, match = self._match_then_delete_one_player()
         keeper = Player.objects.get(name="Aurelio Keeper")
+        detail = reverse("pingpong:match_detail", args=[match.pk])
         body = client.get(reverse("pingpong:match_list")).content.decode()
-        assert reverse("pingpong:player_detail", args=[keeper.pk]) in body
+        assert detail in body and "Aurelio Keeper" in body
+        assert reverse("pingpong:player_detail", args=[keeper.pk]) in client.get(detail).content.decode()
 
 
 # ---------------------------------------------------------------------------

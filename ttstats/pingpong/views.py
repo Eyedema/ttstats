@@ -1,10 +1,11 @@
+import calendar
 import json
 import logging
 import threading
 from dataclasses import dataclass
 from itertools import groupby
 from urllib.parse import urlencode
-from datetime import datetime
+from datetime import MAXYEAR, MINYEAR, date, datetime
 from typing import Any
 
 from django.conf import settings
@@ -18,6 +19,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.mail import send_mail
 from django.db import connection, transaction
 from django.db.models import Count, F, Prefetch, Q
+from django.db.models.functions import Lower
 from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.middleware.csrf import get_token
 from django.urls import reverse
@@ -45,13 +47,13 @@ logger = logging.getLogger(__name__)
 
 from ttstats.middleware import get_current_club
 
-from . import live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings
+from . import championships, live_longpoll, live_ops, live_scoring, notifications, offline, player_hues, point_rollups, point_stats, push, rating_pipeline, ratings, seasons
 from .forms import GameForm, HeadToHeadForm, MatchEditForm, MatchForm, PlayerRegistrationForm, ScheduledMatchForm, MatchConvertForm, \
-    ChampionshipCreateForm, ChampionshipEditForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
+    ChampionshipCreateForm, ChampionshipEditForm, ChampionshipFilterForm, ChampionshipPartnerForm, ScheduledMatchEditForm, LeaderboardScopeForm, BEST_OF_CHOICES, DEFAULT_TOP_X
 from .achievements import get_achievement_progress, match_unlocks, unlock_summary
 from . import cache_utils
 from .managers import scope_to_active_club
-from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, format_side_label, NotificationKind, NotificationPreference, PushSubscription
+from .models import Game, LiveScorer, Location, Match, MatchParticipant, Player, UserProfile, MatchConfirmation, ScheduledMatch, ScheduledMatchParticipant, Side, Championship, Club, ClubInvite, ClubMembership, ClubRole, awaiting_confirmation, format_side_label, NotificationKind, NotificationPreference, PushSubscription
 from .emails import send_scheduled_match_email, send_passkey_deleted_email
 from .services import confirm_as_participant, confirm_finisher, create_live_match, create_rematch, set_match_sides, set_scheduled_match_sides
 
@@ -175,12 +177,31 @@ def recent_opponents(player, *, singles_only=False, limit=40):
 
 # Create your views here.
 class PlayerListView(LoginRequiredMixin, ListView):
-    """View to list all players"""
+    """Everyone in the club, by name.
+
+    Alphabetical whatever the capitals, then by pk: namesakes need a fixed
+    order too, or a page can repeat one and skip another.
+    """
 
     template_name = "pingpong/player_list.html"
     context_object_name = "players"
-    model = Player
     paginate_by = 10
+
+    def get_queryset(self):
+        # Per request, never a class attribute: the manager filters by the
+        # club that is active when it is called.
+        return Player.objects.order_by(Lower("name"), "pk")
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        scope = ratings.default_scope(get_current_club())
+        players = context["players"]
+        cells = ratings.scope_cells(players, scope)
+        for player in players:
+            player.shown_rating = cells[player.pk]
+        if any(cell["rating"] is not None for cell in cells.values()):
+            context["scope_label"] = ratings.scope_label(scope)
+        return context
 
 
 @offline.offline_snapshot
@@ -195,80 +216,16 @@ class MatchListView(LoginRequiredMixin, ListView):
     def get_queryset(self):
         return (
             Match.objects.all()
-            .select_related("location", "championship")
-            .prefetch_related(
-                participants_prefetch(),
-                "games",
-                "confirmations",
-            )
-            .order_by("-date_played")
+            .select_related("championship")
+            .prefetch_related(participants_prefetch())
+            # pk: matches at the same moment stay on one page each.
+            .order_by("-date_played", "-pk")
         )
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-
-        # Cache scores using prefetched games data to avoid N+1 queries
-        # Games are already loaded via prefetch_related, so this is free
-        page_obj = context.get('page_obj')
-        if page_obj:
-            matches = page_obj.object_list
-        else:
-            matches = context.get('matches', [])
-
-        for match in matches:
-            # Force evaluation of prefetched data and cache as lists
-            # This prevents template from triggering new queries
-            games = list(match.games.all())
-            match.cached_team1_score = sum(
-                1 for g in games if g.winner_side == Side.ONE
-            )
-            match.cached_team2_score = sum(
-                1 for g in games if g.winner_side == Side.TWO
-            )
-
-            # Cache side players as lists to avoid queries in template
+        for match in context["matches"]:
             cache_side_players(match)
-
-            # Cache winner players and label
-            if match.winner_side == Side.ONE:
-                match.cached_winner_players = match.cached_team1_players
-                match.cached_winner_label = match.cached_side1_label
-            elif match.winner_side == Side.TWO:
-                match.cached_winner_players = match.cached_team2_players
-                match.cached_winner_label = match.cached_side2_label
-            else:
-                match.cached_winner_players = []
-                match.cached_winner_label = ""
-
-            # Cache match_confirmed status to avoid N+1 queries
-            # This replicates the logic from Match.team1_confirmed and Match.team2_confirmed
-            # but uses the already-prefetched data
-            confirmations = list(match.confirmations.all())
-            confirmed_ids = {c.id for c in confirmations}
-
-            # Team 1 confirmation check
-            team1_verified_players = [
-                p for p in match.cached_team1_players
-                if p.user and hasattr(p.user, 'profile') and p.user.profile.email_verified
-            ]
-            team1_ids = {p.id for p in team1_verified_players}
-            team1_all_unverified = len(team1_verified_players) == 0
-            team1_confirmed = (team1_ids.issubset(confirmed_ids)) or team1_all_unverified
-
-            # Team 2 confirmation check
-            team2_verified_players = [
-                p for p in match.cached_team2_players
-                if p.user and hasattr(p.user, 'profile') and p.user.profile.email_verified
-            ]
-            team2_ids = {p.id for p in team2_verified_players}
-            team2_all_unverified = len(team2_verified_players) == 0
-            team2_confirmed = (team2_ids.issubset(confirmed_ids)) or team2_all_unverified
-
-            match.cached_match_confirmed = team1_confirmed and team2_confirmed
-
-        # Add total count for stats display (not just paginated count)
-        context['total_matches'] = self.get_queryset().count()
-
         return context
 
 
@@ -2421,108 +2378,69 @@ class ScheduledMatchCreateView(LastMatchDefaultsMixin, LoginRequiredMixin, Creat
 
 @offline.offline_snapshot
 class CalendarView(LoginRequiredMixin, TemplateView):
-    """Display calendar view of scheduled and past matches"""
+    """What is coming up, and one month of scheduled and played matches.
+
+    The template renders the month twice from the same rows: a list of the
+    days that have matches for phones, a Monday-first grid from `lg` up.
+    """
 
     template_name = "pingpong/calendar.html"
 
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        from django.utils import timezone
-        import calendar
-        from datetime import date
+    # Past this, the month below lists them; the first has to fit a phone screen.
+    UPCOMING_LIMIT = 3
 
-        # Get month/year from query params or use current
-        today = timezone.now().date()
-        year = int(self.request.GET.get("year", today.year))
-        month = int(self.request.GET.get("month", today.month))
+    def _month(self, today):
+        """The first day of the asked-for month, or of this one if the query
+        string does not name a month.
 
-        # Create current date for the selected month
-        current_date = date(year, month, 1)
-
-        # Calculate previous/next month as date objects (for template .month/.year access)
-        if month == 1:
-            prev_month = date(year - 1, 12, 1)
-        else:
-            prev_month = date(year, month - 1, 1)
-
-        if month == 12:
-            next_month = date(year + 1, 1, 1)
-        else:
-            next_month = date(year, month + 1, 1)
-
-        # Get user's player
+        The first and last years Python can express count as out of range: the
+        grid and the previous/next links reach into the neighbouring year.
+        """
         try:
-            user_player = self.request.user.player
-        except AttributeError:
-            user_player = None
+            month = date(
+                int(self.request.GET.get("year", "")),
+                int(self.request.GET.get("month", "")),
+                1,
+            )
+        except (ValueError, OverflowError):
+            return today.replace(day=1)
+        if not MINYEAR < month.year < MAXYEAR:
+            return today.replace(day=1)
+        return month
 
-        # Get scheduled matches for this month (with match data for filtering)
-        scheduled_matches = ScheduledMatch.objects.filter(
-            scheduled_date__year=year,
-            scheduled_date__month=month,
-        ).select_related('match').prefetch_related(
-            'match__confirmations'
-        ).order_by("scheduled_date", "scheduled_time")
+    @staticmethod
+    def _present(row, viewer):
+        """Attach what a calendar row prints, from the viewer's side if they play."""
+        cache_side_players(row)
+        sides = [
+            (row.cached_team1_players, row.cached_side1_label),
+            (row.cached_team2_players, row.cached_side2_label),
+        ]
+        row.viewer_side = next(
+            (side for side, (players, _) in enumerate(sides, 1) if viewer in players), None
+        )
+        if row.viewer_side:
+            mine, theirs = sides if row.viewer_side == 1 else reversed(sides)
+            row.heading = f"vs {theirs[1]}"
+            row.partner = " and ".join(p.name for p in mine[0] if p != viewer)
+        else:
+            mine, theirs = sides
+            row.heading = f"{mine[1]} v {theirs[1]}"
+            row.partner = ""
+        row.first_player = mine[0][0] if mine[0] else None
+        row.other_player = theirs[0][0] if theirs[0] else None
 
-        # Get completed matches for this month
-        # Exclude matches with related_name to scheduled match for prefetching
-        completed_matches = Match.objects.filter(
-            date_played__year=year,
-            date_played__month=month,
-        ).select_related('scheduled_from').order_by("date_played")
-
-        # Organize matches by day
-        matches_by_day = {}
-        for sm in scheduled_matches:
-            # Skip fully confirmed scheduled matches
-            if sm.match and sm.match.match_confirmed:
-                continue
-
-            day = sm.scheduled_date.day
-            if day not in matches_by_day:
-                matches_by_day[day] = []
-            sm.is_scheduled = True
-            matches_by_day[day].append(sm)
-
-        for m in completed_matches:
-            # Skip matches that came from scheduled matches and aren't fully confirmed
-            # (they're already shown as scheduled matches above)
-            if not m.match_confirmed:
-                continue
-
-            day = m.date_played.day
-            if day not in matches_by_day:
-                matches_by_day[day] = []
-            m.is_scheduled = False
-            matches_by_day[day].append(m)
-
-        # Build calendar weeks structure for the template
-        cal = calendar.Calendar(firstweekday=6)  # Sunday first
-        calendar_weeks = []
-        for week in cal.monthdatescalendar(year, month):
-            week_data = []
-            for day_date in week:
-                day_matches = matches_by_day.get(day_date.day, []) if day_date.month == month else []
-                week_data.append({
-                    'day': day_date.day,
-                    'date': day_date,
-                    'is_other_month': day_date.month != month,
-                    'is_today': day_date == today,
-                    'matches': day_matches,
-                })
-            calendar_weeks.append(week_data)
-
-        # Get upcoming scheduled matches (all future)
-        upcoming_matches = ScheduledMatch.objects.filter(
-            scheduled_date__gte=today
-        ).prefetch_related(
-            participants_prefetch(scheduled=True)
-        ).order_by("scheduled_date", "scheduled_time")[:5]
-
-        # Attach win probability to upcoming matches
-        for sm in upcoming_matches:
-            cache_side_players(sm)
-            t1_pct, t2_pct = ratings.win_probability(
+    def _upcoming(self, viewer, today):
+        """The next matches still to play, with each side's chance to win."""
+        upcoming = list(
+            ScheduledMatch.objects.filter(scheduled_date__gte=today, match__isnull=True)
+            .select_related("location")
+            .prefetch_related(participants_prefetch(scheduled=True))
+            .order_by("scheduled_date", "scheduled_time")[: self.UPCOMING_LIMIT]
+        )
+        for sm in upcoming:
+            self._present(sm, viewer)
+            sm.team1_win_pct, sm.team2_win_pct = ratings.win_probability(
                 sm.cached_team1_players, sm.cached_team2_players,
                 scope=ratings.scope_for(
                     sm.club_id, sm.scheduled_date,
@@ -2530,21 +2448,83 @@ class CalendarView(LoginRequiredMixin, TemplateView):
                 ),
                 day=sm.scheduled_date,
             )
-            sm.team1_win_pct = t1_pct
-            sm.team2_win_pct = t2_pct
+            sm.first_pct, sm.other_pct = sm.team1_win_pct, sm.team2_win_pct
+            if sm.viewer_side == 2:
+                sm.first_pct, sm.other_pct = sm.other_pct, sm.first_pct
+        return upcoming
 
-        context.update(
-            {
-                "current_date": current_date,
-                "prev_month": prev_month,
-                "next_month": next_month,
-                "today": today,
-                "calendar_weeks": calendar_weeks,
-                "upcoming_matches": upcoming_matches,
-                "user_player": user_player,
-            }
+    def _matches_by_day(self, viewer, month):
+        """{day of the month: rows}, the scheduled ones first.
+
+        A scheduled match is listed until its result is confirmed; from then on
+        the played match stands for it, so it never appears twice.
+        """
+        scheduled = (
+            ScheduledMatch.objects.filter(
+                scheduled_date__year=month.year, scheduled_date__month=month.month
+            )
+            .exclude(match__is_confirmed=True)
+            .select_related("location")
+            .prefetch_related(participants_prefetch(scheduled=True))
+            .order_by("scheduled_date", "scheduled_time")
+        )
+        played = (
+            Match.objects.filter(
+                date_played__year=month.year, date_played__month=month.month,
+                is_confirmed=True,
+            )
+            .select_related("location")
+            .prefetch_related(participants_prefetch())
+            .order_by("date_played")
         )
 
+        by_day = {}
+        for sm in scheduled:
+            sm.is_scheduled = True
+            self._present(sm, viewer)
+            by_day.setdefault(sm.scheduled_date.day, []).append(sm)
+        for match in played:
+            match.is_scheduled = False
+            self._present(match, viewer)
+            by_day.setdefault(timezone.localtime(match.date_played).day, []).append(match)
+        return by_day
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        viewer = getattr(self.request.user, "player", None)
+        today = timezone.localdate()
+        month = self._month(today)
+        previous = seasons.add_months(month, -1)
+        following = seasons.add_months(month, 1)
+        by_day = self._matches_by_day(viewer, month)
+
+        weeks = [
+            [
+                {
+                    "day": day.day,
+                    "date": day,
+                    "is_other_month": day.month != month.month,
+                    "is_today": day == today,
+                    "matches": by_day.get(day.day, []) if day.month == month.month else [],
+                }
+                for day in week
+            ]
+            for week in calendar.Calendar(calendar.MONDAY).monthdatescalendar(
+                month.year, month.month
+            )
+        ]
+        context.update(
+            {
+                "current_date": month,
+                # None at the ends of what `_month` accepts: no link to nowhere.
+                "prev_month": previous if previous.year > MINYEAR else None,
+                "next_month": following if following.year < MAXYEAR else None,
+                "today": today,
+                "calendar_weeks": weeks,
+                "month_days": [day for week in weeks for day in week if day["matches"]],
+                "upcoming_matches": self._upcoming(viewer, today),
+            }
+        )
         return context
 
 
@@ -2823,19 +2803,14 @@ class ChampionshipListView(LoginRequiredMixin, ListView):
     paginate_by = 10
 
     def get_queryset(self):
-        user = self.request.user
+        self.filter_form = ChampionshipFilterForm(self.request.GET)
+        status_filter = self.filter_form.data["status"]
+        participation_filter = self.filter_form.data["participation"]
+        player = getattr(self.request.user, "player", None)
 
-        # Get filter parameters
-        status_filter = self.request.GET.get('status', 'all')
-        participation_filter = self.request.GET.get('participation', 'all')
+        # The manager handles visibility.
+        queryset = Championship.objects.prefetch_related(championships.entries_prefetch())
 
-        queryset = Championship.objects.select_related(
-            'created_by', 'location'
-        ).prefetch_related(
-            'entries__members__player'
-        )
-
-        # Filter by status (supports tab-based filtering)
         if status_filter == 'upcoming':
             queryset = queryset.filter(status__in=[Championship.Status.REGISTRATION, Championship.Status.SCHEDULED])
         elif status_filter == 'past':
@@ -2843,24 +2818,24 @@ class ChampionshipListView(LoginRequiredMixin, ListView):
         elif status_filter != 'all':
             queryset = queryset.filter(status=status_filter)
 
-        # Filter by participation
         if participation_filter == 'my_championships':
-            # Championships where user is a participant
-            try:
-                player = user.player
-                queryset = queryset.filter(entry_members__player=player)
-            except (AttributeError, Player.DoesNotExist):
+            if player is None:
                 queryset = queryset.none()
+            else:
+                queryset = queryset.filter(entry_members__player=player)
         elif participation_filter == 'public':
             queryset = queryset.filter(is_public=True)
-        # else: default - manager already handles visibility filtering
 
-        return queryset.distinct().order_by('-start_date', '-created_at')
+        return championships.for_list(queryset.distinct(), player)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context['status_filter'] = self.request.GET.get('status', 'all')
-        context['participation_filter'] = self.request.GET.get('participation', 'all')
+        championships.dress_list(
+            context['championships'], getattr(self.request.user, "player", None)
+        )
+        context['filter_form'] = self.filter_form
+        context['is_filtered'] = set(self.filter_form.data.values()) != {"all"}
+        context['filter_query'] = urlencode(self.filter_form.data)
         return context
 
 
@@ -2875,126 +2850,55 @@ class ChampionshipDetailView(LoginRequiredMixin, DetailView):
     def get_queryset(self):
         # Manager already handles visibility filtering
         return Championship.objects.select_related(
-            'created_by', 'location'
-        ).prefetch_related(
-            'entries__members__player'
-        )
+            'created_by', 'location', 'club'
+        ).prefetch_related(championships.entries_prefetch())
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         championship = self.object
+        user = self.request.user
+        player = getattr(user, "player", None)
 
-        # Get standings
-        context['standings'] = championship.get_standings()
-        context['can_edit'] = championship.user_can_edit(self.request.user)
-
-        # Get scheduled matches - use all_objects to bypass manager filtering
-        # (championship participants should see all championship matches)
-        scheduled_matches = ScheduledMatch.all_objects.filter(
+        # all_objects: participants see every match of their championship, and
+        # a public one shows its results to the club. Club-safe because the
+        # championship came through the scoped manager.
+        matches = Match.all_objects.filter(championship=championship).annotate(
+            waiting=awaiting_confirmation()
+        ).prefetch_related(participants_prefetch()).order_by('-date_played')
+        fixtures = ScheduledMatch.all_objects.filter(
             championship=championship
-        ).select_related(
-            'location', 'match'
-        ).prefetch_related(
+        ).select_related('location').prefetch_related(
             participants_prefetch(scheduled=True)
-        ).order_by('round_number', 'scheduled_date', 'scheduled_time')
-        context['scheduled_matches'] = scheduled_matches
+        ).order_by('round_number', 'scheduled_date', 'scheduled_time', 'pk')
 
-        # Group scheduled matches by round number for display
-        grouped = {}
-        for sm in scheduled_matches:
-            round_num = sm.round_number or 0
-            if round_num not in grouped:
-                grouped[round_num] = []
-            grouped[round_num].append(sm)
-        context['grouped_scheduled_matches'] = sorted(grouped.items())
+        context.update(championships.page_context(
+            championship, player,
+            matches=[cache_side_players(m) for m in matches],
+            fixtures=[cache_side_players(f) for f in fixtures],
+            sees_all=user.is_staff or user.is_superuser,
+        ))
 
-        # Progress tracking
-        total_matches = scheduled_matches.count()
-        converted_matches = scheduled_matches.filter(match__isnull=False).count()
-        context['total_scheduled'] = total_matches
-        context['converted_count'] = converted_matches
-        context['progress_pct'] = int(converted_matches / total_matches * 100) if total_matches > 0 else 0
-
-        # Get completed matches - use all_objects to bypass manager filtering
-        completed_matches = Match.all_objects.filter(
-            championship=championship
-        ).select_related(
-            'location'
-        ).prefetch_related(
-            participants_prefetch(), 'games', 'confirmations'
-        ).order_by('-date_played')
-        context['completed_matches'] = completed_matches
-        context['completed_count'] = completed_matches.count()
-
-        # Pass participants count to avoid multiple COUNT queries in template
-        context['participants_count'] = championship.entries.count()
-
-        # Build results matrix for round-robin display
-        # Use winner_side__isnull=False instead of is_confirmed=True because
-        # championship matches may have winners but not yet be confirmed
-        confirmed_champ_matches = Match.all_objects.filter(
-            championship=championship, winner_side__isnull=False
+        # A POST from the page is swapped in without the messages base.html
+        # prints outside it, so the swapped part prints them itself.
+        context['is_fragment'] = is_htmx(self.request)
+        context['can_edit'] = championship.user_can_edit(user)
+        context['can_start'] = (
+            context['can_edit']
+            and championship.status == Championship.Status.REGISTRATION
+            and context['participants_count'] >= 2
         )
-
-        matrix = {}
-        for match in confirmed_champ_matches:
-            matrix[(match.side1_entry_id, match.side2_entry_id)] = {
-                'score': f'{match.team1_score_cache}-{match.team2_score_cache}',
-                'won': match.winner_side == Side.ONE,
-                'match_pk': match.pk,
-            }
-
-        standings = context.get('standings', [])
-        matrix_teams = [s['entry'] for s in standings]
-        matrix_rows = []
-        for entry in matrix_teams:
-            row = []
-            for opponent in matrix_teams:
-                if entry.pk == opponent.pk:
-                    row.append({'self': True})
-                else:
-                    result = matrix.get((entry.pk, opponent.pk))
-                    row.append(result if result else {'pending': True})
-            matrix_rows.append({
-                'team': entry,
-                'entry': entry,
-                'display_name': str(entry),
-                'cells': row,
-            })
-        context['matrix_rows'] = matrix_rows
-        context['matrix_teams'] = matrix_teams
-
-        # Check if user can register
-        try:
-            player = self.request.user.player
-            # Get user's teams that match championship type
-            already_entered = championship.entry_members.filter(
-                player=player
-            ).exists()
-
-            # Doubles entries need a partner, so offer the other players who
-            # have not entered yet.
-            available_partners = Player.objects.exclude(pk=player.pk).exclude(
-                pk__in=championship.entry_members.values_list('player_id', flat=True)
-            ).order_by('name')
-
-            context['can_register'] = (
-                    championship.is_registration_open
-                    and not championship.is_full
-                    and not already_entered
-            )
-            context['needs_partner'] = (
-                championship.championship_type
-                == Championship.ChampionshipType.DOUBLES
-            )
-            context['available_partners'] = available_partners
-            context['user_teams'] = []
-        except (AttributeError, Player.DoesNotExist):
-            context['can_register'] = False
-            context['needs_partner'] = False
-            context['available_partners'] = []
-            context['user_teams'] = []
-
+        context['can_register'] = (
+            player is not None
+            and championship.is_registration_open
+            and not championship.is_full
+            and context['my_entry'] is None
+        )
+        if context['can_register'] and championship.required_entry_size > 1:
+            # A doubles entry needs a partner who has not entered yet.
+            context['partner_form'] = ChampionshipPartnerForm(unavailable=[
+                player.pk,
+                *(p.pk for entry in context['entries'] for p in entry.cached_players),
+            ])
         return context
 
 

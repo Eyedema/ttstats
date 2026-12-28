@@ -4,7 +4,7 @@ The e2e suite drives the real app in a real browser engine, so it needs a
 known user and a known live match to point at. Refuses to run unless DEBUG is
 on, because it creates an account with a published password.
 """
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone as dt_timezone
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -13,9 +13,9 @@ from django.utils import timezone
 
 from pingpong import live_scoring as ls, point_rollups, services
 from pingpong.models import (
-    Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
-    LiveScorer, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating, Season,
-    SeasonStanding, Side,
+    Championship, Club, ClubInvite, ClubMembership, ClubRole, FeatureFlagOverride, Game, LiveLobby,
+    LiveScorer, Location, Match, MatchConfirmation, Player, PlayerAchievement, PlayerRating,
+    RatingChange, ScheduledMatch, Season, SeasonStanding, Side,
 )
 
 E2E_USERNAME = "e2e"
@@ -49,11 +49,36 @@ E2E_EXPIRED_LOBBY_TOKEN = "e2e0expired0lobby000000000000000"
 E2E_READER = "e2e-reader"
 E2E_READER_B = "e2e-reader-b"
 E2E_READER_OFF = "e2e-reader-off"
+# The calendar user (KAN-177): long names, doubles and a busy day, in a club of
+# their own so nobody else's Today or table shows these matches.
+E2E_CALENDAR_USERNAME = "e2e-calendar"
+E2E_CALENDAR_NAMES = (
+    "Bartholomew Oyelaran-Winterbottom", "Anastasia Konstantinopoulou",
+    "Maximiliano Featherstonehaugh",
+)
+# All matches (KAN-179): a member alone in a club with three pages of history,
+# every state a row can be in. Dated long ago, so none of it reaches a Today.
+E2E_HISTORY_USERNAME = "e2e-history"
+E2E_LONG_NAME = "Maximiliana Wolfeschlegelsteinhausenbergerdorff-Featherstonehaugh"
+# Cups (KAN-180): a member of a club of its own, so a championship's results
+# reach no match list, Today, rating or picker another spec reads. The other
+# entrants are guests; the names are as long as real ones get.
+E2E_CUPS_USERNAME = "e2e-cups"
+E2E_CUP_ENTRANTS = (
+    "Bartholomew Featherstonehaugh", "Maximiliana von Hohenzollern",
+    "Oluwaseun Adebayo-Williams", "Jo Bo", "Konstantinos Papadopoulos",
+    "Anne-Sophie de La Rochefoucauld", "Dmitri Shostakovich-Petrov",
+    "Wolfeschlegelsteinhausenbergerdorff", "Srinivasa Ramanujan Iyengar",
+    "Guadalupe Hernández-Villanueva", "Mei Mei",
+)
 # Every player the seed rates. A re-seed starts them from scratch.
 E2E_PLAYER_NAMES = (
     "E2E Player", "E2E Opponent", "E2E Momentum", "E2E Seasons Player",
     "E2E Glicko Player", "E2E Chaos", "E2E Partner",
     "E2E Reader", "E2E Reader B", "E2E Reader Off",
+    "E2E Calendar Player", *E2E_CALENDAR_NAMES,
+    "E2E History",
+    "E2E Cup Player", *E2E_CUP_ENTRANTS,
 )
 
 
@@ -157,6 +182,9 @@ class Command(BaseCommand):
 
         archived_season = self._seed_archived_season(club, user, player, opponent)
         reader_match = self._seed_readers(second)
+        self._seed_calendar()
+        self._seed_history()
+        self._seed_cups()
 
         # The suite reads these off stdout rather than hard-coding a pk.
         self.stdout.write(f"E2E_USERNAME={E2E_USERNAME}")
@@ -356,6 +384,76 @@ class Command(BaseCommand):
         )
         return season
 
+    def _seed_calendar(self):
+        """The calendar user (KAN-177): what is ahead, and a month to page to.
+
+        Two matches in the next days and four on the 15th of next month (more
+        than a day cell of the desktop grid shows), so the specs hold on any
+        date they run. Played matches are on today's date, one of each result
+        and one doubles. They are written in bulk, past the rating signals:
+        the clubs flag is off here, so a rated one would show up in the
+        tables other specs assert ("Nobody is rated here yet", doubles).
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-calendar-club", defaults={"name": "E2E Calendar Club"}
+        )
+        user, _ = User.objects.get_or_create(
+            username=E2E_CALENDAR_USERNAME,
+            defaults={"email": "e2e-calendar@example.test"},
+        )
+        user.set_password(E2E_PASSWORD)
+        user.save()
+        user.profile.email_verified = True
+        user.profile.save()
+        ClubMembership.objects.get_or_create(
+            club=club, user=user, defaults={"role": ClubRole.MEMBER}
+        )
+
+        def player(name):
+            who, _ = Player.objects.get_or_create(name=name)
+            who.club = club
+            who.save()
+            return who
+
+        me = player("E2E Calendar Player")
+        me.user = user
+        me.save()
+        bart, ana, max_ = (player(name) for name in E2E_CALENDAR_NAMES)
+        hall, _ = Location.objects.get_or_create(
+            name="Riverside Community Sports Hall", defaults={"club": club}
+        )
+
+        ScheduledMatch.all_objects.filter(club=club).delete()
+        today = timezone.localdate()
+        busy = (today.replace(day=1) + timedelta(days=32)).replace(day=15)
+        for day, hour, side1, side2 in (
+            (today + timedelta(days=1), 20, [me, bart], [ana, max_]),
+            (today + timedelta(days=2), 19, [ana], [me]),
+            (busy, 18, [me], [bart]),
+            (busy, 19, [me], [ana]),
+            (busy, 20, [me, ana], [bart, max_]),
+            (busy, 21, [me], [max_]),
+        ):
+            scheduled = ScheduledMatch.all_objects.create(
+                club=club, location=hall, scheduled_date=day, scheduled_time=time(hour, 30)
+            )
+            services.set_scheduled_match_sides(scheduled, side1, side2)
+
+        for winners, losers in (([me], [bart]), ([ana], [me]), ([me, bart], [ana, max_])):
+            match = Match.all_objects.create(
+                club=club, best_of=3, location=hall, is_double=len(winners) > 1
+            )
+            services.set_match_sides(match, winners, losers)
+            Game.objects.bulk_create(
+                Game(match=match, game_number=n, team1_score=11, team2_score=8, winner_side=Side.ONE)
+                for n in (1, 2)
+            )
+            MatchConfirmation.objects.bulk_create(
+                MatchConfirmation(match=match, player=who) for who in winners + losers
+            )
+            match.invalidate_confirmation_state()
+            match.recompute()
+
     def _seed_readers(self, second):
         """The offline-reading users (KAN-133) and one confirmed match.
 
@@ -419,6 +517,182 @@ class Command(BaseCommand):
         for p in (me, opponent):
             MatchConfirmation.objects.get_or_create(match=match, player=p)
         return match
+
+    def _seed_history(self):
+        """24 matches for the All matches specs (KAN-179), three pages of ten.
+
+        Page 1 ends inside February 2026 and page 2 inside December 2025, so
+        both months repeat their heading on the next page; page 3 also has a
+        December of another year. One more match is live, and so is not listed.
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-history-club", defaults={"name": "E2E History Club"}
+        )
+
+        def member(name, username=None):
+            player, _ = Player.objects.get_or_create(name=name)
+            if username:
+                user, _ = User.objects.get_or_create(
+                    username=username, defaults={"email": f"{username}@example.test"}
+                )
+                user.set_password(E2E_PASSWORD)
+                user.save()
+                user.profile.email_verified = True
+                user.profile.save()
+                ClubMembership.objects.get_or_create(
+                    club=club, user=user, defaults={"role": ClubRole.MEMBER}
+                )
+                player.user = user
+            player.club = club
+            player.save()
+            return player
+
+        me = member("E2E History", E2E_HISTORY_USERNAME)
+        ada = member("Ada Rossi", "e2e-history-ada")
+        bruno, chiara = member("Bruno Keller"), member("Chiara Lombardi")
+        long, gone = member(E2E_LONG_NAME), member("Gone Player")
+        # Private: the clubs flag is off here, so the Cups specs would list it.
+        cup, _ = Championship.all_objects.get_or_create(
+            club=club, name="Winter Cup",
+            defaults={"start_date": date(2026, 1, 1), "is_public": False},
+        )
+
+        def play(day, side1, side2, *, score=(3, 1), confirm=True, **fields):
+            match = Match.all_objects.create(
+                club=club, best_of=5, is_double=len(side1) > 1,
+                date_played=datetime(*day, 19, 30, tzinfo=dt_timezone.utc), **fields,
+            )
+            services.set_match_sides(match, side1, side2)
+            # The loser's games first: the match ends with the winner's last.
+            winners = sorted([1] * score[0] + [2] * score[1], key=lambda s: score[s - 1])
+            # In bulk, past the rating signals: the clubs flag is off here, so a
+            # rated match would show up in the tables other specs assert.
+            Game.objects.bulk_create(
+                Game(
+                    match=match, game_number=n, winner_side=side,
+                    team1_score=11 if side == 1 else 7, team2_score=7 if side == 1 else 11,
+                )
+                for n, side in enumerate(winners, start=1)
+            )
+            if max(score) == 3:
+                MatchConfirmation.objects.bulk_create(
+                    MatchConfirmation(match=match, player=p)
+                    for p in ((*side1, *side2) if confirm else (me,))
+                )
+            match.invalidate_confirmation_state()
+            match.recompute()
+            return match
+
+        play((2026, 3, 21), [me], [bruno], score=(1, 0))
+        play((2026, 3, 20), [me], [ada], confirm=False)
+        play((2026, 3, 18), [me, ada], [bruno, chiara], score=(2, 3))
+        play((2026, 3, 14), [bruno], [me], score=(0, 3), championship=cup, match_type="tournament")
+        play((2026, 3, 11), [ada], [me], match_type="practice")
+        play((2026, 3, 7), [me], [gone], score=(3, 0))
+        play((2026, 3, 2), [long], [me], score=(3, 2))
+        play((2026, 2, 27), [me, long], [ada, chiara], score=(3, 2), match_type="practice")
+        play((2026, 2, 21), [me], [chiara], score=(3, 0), match_type="tournament")
+        play((2026, 2, 14), [ada], [me], score=(1, 3))
+        for day in (
+            (2026, 2, 7), (2026, 2, 3), (2026, 1, 28), (2026, 1, 24), (2026, 1, 17),
+            (2026, 1, 9), (2025, 12, 29), (2025, 12, 22), (2025, 12, 18), (2025, 12, 13),
+            (2025, 12, 6), (2025, 12, 1), (2025, 11, 20), (2024, 12, 20),
+        ):
+            play(day, [me], [ada], score=(3, 1) if day[2] % 2 else (2, 3))
+        gone.delete()
+
+        live = Match.all_objects.create(
+            club=club, best_of=5, is_live=True, scorekeeper=me,
+            live_state=ls.initial_state(5),
+        )
+        services.set_match_sides(live, [me], [ada])
+
+    def _seed_cups(self):
+        """One running and one finished championship, and two open for entries.
+
+        Running: twelve entrants, two rounds played. The schedule, the results,
+        the confirmations and the finish go through the app's own code. The two
+        open ones are for the specs that register and leave; a re-seed resets
+        them.
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-cup-club", defaults={"name": "E2E Cup Club"}
+        )
+        user, _ = User.objects.get_or_create(
+            username=E2E_CUPS_USERNAME, defaults={"email": "e2e-cups@example.test"}
+        )
+        user.set_password(E2E_PASSWORD)
+        user.save()
+        user.profile.email_verified = True
+        user.profile.save()
+        ClubMembership.objects.get_or_create(
+            club=club, user=user, defaults={"role": ClubRole.MEMBER}
+        )
+        me, _ = Player.objects.get_or_create(name="E2E Cup Player")
+        me.user = user
+        me.club = club
+        me.save()
+        guests = []
+        for name in E2E_CUP_ENTRANTS:
+            guest, _ = Player.objects.get_or_create(name=name)
+            guest.club = club
+            guest.save()
+            guests.append(guest)
+
+        Championship.all_objects.filter(club=club).delete()
+        today = timezone.now().date()
+
+        def cup(name, starts_in, entrants=(), **fields):
+            championship = Championship.all_objects.create(
+                name=name, club=club, created_by=guests[0], max_participants=12,
+                start_date=today + timedelta(days=starts_in),
+                registration_deadline=today + timedelta(days=5), **fields,
+            )
+            for players in entrants:
+                championship.register_entry(players)
+            return championship
+
+        def play(fixture, winner=Side.ONE):
+            match = Match.all_objects.create(
+                club=club, championship=fixture.championship, best_of=3,
+                match_type="tournament",
+                side1_entry=fixture.side1_entry, side2_entry=fixture.side2_entry,
+            )
+            services.set_match_sides(
+                match, list(fixture.side1_players), list(fixture.side2_players)
+            )
+            ScheduledMatch.all_objects.filter(pk=fixture.pk).update(match=match)
+            for n in (1, 2):
+                points = (11, 7) if winner == Side.ONE else (7, 11)
+                Game.objects.create(
+                    match=match, game_number=n, team1_score=points[0], team2_score=points[1]
+                )
+
+        def start(championship):
+            championship.generate_schedule()
+            Championship.all_objects.filter(pk=championship.pk).update(
+                status=Championship.Status.IN_PROGRESS
+            )
+            championship.refresh_from_db()
+            return ScheduledMatch.all_objects.filter(championship=championship)
+
+        running = cup("E2E Running Cup", -14, [[p] for p in (me, *guests)])
+        for fixture in start(running).filter(round_number__lte=2):
+            play(fixture)
+
+        finished = cup("E2E Finished Cup", -60, [[me], [guests[0]], [guests[1]]])
+        for fixture in start(finished):
+            play(fixture, Side.TWO if me in fixture.side2_players else Side.ONE)
+
+        cup("E2E Open Cup", 10, [[guests[0]], [guests[1]]])
+        cup("E2E Open Doubles", 10, [[guests[0], guests[1]]],
+            championship_type=Championship.ChampionshipType.DOUBLES)
+
+        # The clubs flag is off here, so twelve rated entrants would show up in
+        # the all-time table other specs assert.
+        entrants_ids = [p.pk for p in (me, *guests)]
+        RatingChange.objects.filter(player__in=entrants_ids).delete()
+        PlayerRating.all_objects.filter(player__in=entrants_ids).delete()
 
     def _seed_completed_live_match(self, player):
         """A FINISHED live-scored match, so the momentum specs have a chart.

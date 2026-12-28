@@ -1,0 +1,10 @@
+{% comment %}
+A championship result: the shared match row, plus a line while somebody still
+has to confirm it (the row itself cannot say so).
+
+Context: `match`, annotated with `waiting` (models.awaiting_confirmation).
+{% endcomment %}
+<div>
+  {% include 'pingpong/_match_row.html' with match=match only %}
+  {% if match.winner_side and match.waiting %}<p class="pb-2 text-[12px] font-semibold text-muted-foreground">Not confirmed yet</p>{% endif %}
+</div>

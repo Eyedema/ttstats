@@ -59,7 +59,8 @@ page has its own `size`, `level`, `note` or `text`.
 | --- | --- | --- |
 | `_player_tile.html` | `player`, [`size="lg"`] | The hue square with an initial: list row, or page header with `lg`. Decoration, so print the name beside it (`player_link`). `None` gives "?". |
 | `_section.html` | `title`, [`level`=2, `link_url`, `link_label`] | Every section heading. The content follows as a sibling. |
-| `_match_row.html` | `match`, [`pov`, `date_format`="D d", `partner`] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. |
+| `_match_row.html` | `match`, [`pov`, `date_format`="D d", `partner`, `details`] | One match as one 44px link, in a `divide-y divide-court-line` wrapper. With `pov=player`: opponent's hue, their score second, Won / Lost / Unfinished. With `details` (a history, KAN-179): whole names, "Ada beat Bob", then state, cup or non-casual type in words; needs `select_related("championship")`. |
+| `_pager.html` | `page_obj`, [`label`="Pages", `previous`, `next`, `query`] | Previous / Next under a paginated list; pass "Newer" and "Older" for a history. `query` keeps the page's filters, already encoded. One page renders nothing. |
 | `_empty.html` | `title`, [`text`, `action_url`, `action_label`] | Nothing to show: a line and at most one action. |
 | `_stat.html` | `label`, `value`, [`note`] | One figure, no icon or box. No value renders nothing; 0 is a value. Ratings use `_rating_value.html`. |
 | `_achievement_badge.html` | `achievement`, [`earned`, `progress`, `compact`, `describe`, `to_go`] | Icon, name, tier, earned or "6 of 10". `compact` for a list that is all earned; `describe` says what it takes. |
@@ -123,6 +124,20 @@ Four tabs -- **Today, Play, Table, Cups** -- plus a tiered drawer.
   for a doubles-only player); `_rating_lists` holds the others. The form strip
   is the whole record, so it never links to a match. "Closest next" takes only
   achievements that count up, never a best-ever figure like a win streak.
+- **Everyone is not a second Table** (KAN-175): by name, one link a row, no
+  rank or movement. Its ratings are `ratings.scope_cells` in
+  `ratings.default_scope`, the scope the Table opens on; not `glicko_readings`,
+  which gives an unrated player the seed.
+- **The calendar is rendered twice from the same rows** (KAN-177): a list of
+  the days with matches below `lg`, a Monday-first `<table>` from `lg`; CSS
+  hides one, from assistive technology too. Phone names wrap, grid names cut.
+  Dates, never "tomorrow": the page is saved offline. A bad `?month=&year=` is
+  this month, never a 500. `calendar*.spec.js`, `test_calendar.py`.
+- **All matches is history** (KAN-179): grouped by printed month with
+  `{% regroup %}` on the page's own rows, so a continued month repeats its
+  heading. State comes from `is_confirmed`, never re-derived from who is
+  verified today. A live match is not listed (`MatchManager`); it is on Today.
+  Specs log in as `e2e-history` (`history.json`).
 - **The Table** (`_leaderboard_season_results.html`) filters by season and
   format through a rendered `LeaderboardScopeForm` with
   `hx-trigger="change, submit"` (no `from:` selector to break).

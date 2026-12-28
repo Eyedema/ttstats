@@ -586,6 +586,66 @@ class ChampionshipEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm)
         }
 
 
+class ChampionshipFilterForm(StyledFormMixin, forms.Form):
+    """Which cups the list shows (KAN-180).
+
+    `?status=` takes the groups below or one raw status, which older links use;
+    a raw status is offered only while it is the one in use. An unknown value
+    means "all", in the list as in the form.
+    """
+
+    STATUS_GROUPS = [
+        ("all", "All"),
+        ("upcoming", "Upcoming"),
+        ("in_progress", "Running"),
+        ("past", "Past"),
+    ]
+    PARTICIPATION = [
+        ("all", "All cups"),
+        ("my_championships", "My cups"),
+        ("public", "Public only"),
+    ]
+
+    status = forms.ChoiceField(label="Status", choices=STATUS_GROUPS, required=False)
+    participation = forms.ChoiceField(label="Show", choices=PARTICIPATION, required=False)
+
+    def __init__(self, params=None):
+        params = params or {}
+        status = params.get("status", "all")
+        groups = dict(self.STATUS_GROUPS)
+        extra = [
+            choice for choice in Championship.Status.choices
+            if choice[0] == status and status not in groups
+        ]
+        if not extra and status not in groups:
+            status = "all"
+        participation = params.get("participation", "all")
+        if participation not in dict(self.PARTICIPATION):
+            participation = "all"
+        super().__init__({"status": status, "participation": participation})
+        self.fields["status"].choices = self.STATUS_GROUPS + extra
+
+
+class ChampionshipPartnerForm(ScopedChoicesMixin, StyledFormMixin, forms.Form):
+    """Who you enter a doubles championship with. Renders the choice only;
+    ChampionshipRegisterView and `register_entry` decide.
+
+    ``unavailable``: ids of the players who cannot be picked (you, and whoever
+    has entered already).
+    """
+
+    scoped_choice_fields = ("partner",)
+
+    partner = forms.ModelChoiceField(
+        Player.objects.none(), label="Your partner", empty_label="Choose a partner"
+    )
+
+    def __init__(self, *args, unavailable=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        field = self.fields["partner"]
+        field.queryset = field.queryset.exclude(pk__in=unavailable)
+
+
 class ScheduledMatchEditForm(ScopedChoicesMixin, StyledFormMixin, forms.ModelForm):
     """Form for editing scheduled match date/time (championship organizer use)."""
 

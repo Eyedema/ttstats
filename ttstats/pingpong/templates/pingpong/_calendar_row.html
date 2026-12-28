@@ -1,0 +1,22 @@
+{% load player_tags %}
+{% comment %}
+One scheduled or played match in the calendar's phone list; the whole row is
+the link. Names wrap instead of being cut, and a word says which kind it is.
+
+`match` must have been through `CalendarView._present`: the row costs no query.
+
+Context: `match` (a ScheduledMatch or a Match).
+{% endcomment %}
+<a href="{% if match.is_scheduled %}{% url 'pingpong:scheduled_match_detail' match.pk %}{% else %}{% url 'pingpong:match_detail' match.pk %}{% endif %}" class="flex min-h-[44px] items-center gap-3 py-2.5" data-calendar-match>
+  <span class="{% if match.viewer_side %}{{ match.other_player|hue }}{% else %}{{ match.first_player|hue }}{% endif %} hue-bar w-1"></span>
+  <span class="min-w-0 flex-1 break-words">
+    <span class="block text-[14px] font-extrabold leading-tight">{{ match.heading }}</span>
+    <span class="mt-0.5 block text-[12px] font-semibold text-muted-foreground">
+      {% if not match.is_scheduled %}Played{% elif match.match_id %}Not confirmed{% else %}Scheduled · {{ match.scheduled_time|time:"H:i" }}{% endif %}{% if match.location %} · {{ match.location.name }}{% endif %}{% if match.partner %} · with {{ match.partner }}{% endif %}
+    </span>
+  </span>
+  {% if not match.is_scheduled %}
+  <span class="n flex-none text-[15px]">{% if match.viewer_side == 2 %}{{ match.team2_score }}–{{ match.team1_score }}{% else %}{{ match.team1_score }}–{{ match.team2_score }}{% endif %}</span>
+  {% if match.viewer_side and match.winner_side %}<span class="flex-none text-[10px] font-extrabold uppercase tracking-[0.12em] {% if match.winner_side == match.viewer_side %}text-confirmed">Won{% else %}text-paddle">Lost{% endif %}</span>{% endif %}
+  {% endif %}
+</a>
