@@ -71,6 +71,15 @@ E2E_CUP_ENTRANTS = (
     "Wolfeschlegelsteinhausenbergerdorff", "Srinivasa Ramanujan Iyengar",
     "Guadalupe Hernández-Villanueva", "Mei Mei",
 )
+# The finished match (KAN-182): a member who has just won, everyone in the match
+# verified so the result waits and moves no rating, and a staff member who was
+# not in it.
+E2E_FINISH_USERNAME = "e2e-finish"
+E2E_UMPIRE_USERNAME = "e2e-umpire"
+E2E_FINISH_NAMES = (
+    "E2E Finisher", "Philippa Finisher-Winterbottom",
+    "E2E Finish Rival", "Thaddeus Rival-Featherstonehaugh", "E2E Umpire",
+)
 # Every player the seed rates. A re-seed starts them from scratch.
 E2E_PLAYER_NAMES = (
     "E2E Player", "E2E Opponent", "E2E Momentum", "E2E Seasons Player",
@@ -79,6 +88,7 @@ E2E_PLAYER_NAMES = (
     "E2E Calendar Player", *E2E_CALENDAR_NAMES,
     "E2E History",
     "E2E Cup Player", *E2E_CUP_ENTRANTS,
+    *E2E_FINISH_NAMES,
 )
 
 
@@ -185,6 +195,7 @@ class Command(BaseCommand):
         self._seed_calendar()
         self._seed_history()
         self._seed_cups()
+        self._seed_finish()
 
         # The suite reads these off stdout rather than hard-coding a pk.
         self.stdout.write(f"E2E_USERNAME={E2E_USERNAME}")
@@ -606,6 +617,45 @@ class Command(BaseCommand):
             live_state=ls.initial_state(5),
         )
         services.set_match_sides(live, [me], [ada])
+
+    def _seed_finish(self):
+        """A doubles win from a moment ago that the losers have not agreed to.
+
+        Through the real pipeline. All four have verified accounts, so nothing
+        is confirmed for them and nobody here ever gets a rating.
+        """
+        club, _ = Club.objects.get_or_create(
+            slug="e2e-finish-club", defaults={"name": "E2E Finish Club"}
+        )
+        usernames = (
+            E2E_FINISH_USERNAME, "e2e-finish-partner",
+            "e2e-finish-rival", "e2e-finish-rival-two", E2E_UMPIRE_USERNAME,
+        )
+        players = []
+        for username, name in zip(usernames, E2E_FINISH_NAMES):
+            user, _ = User.objects.get_or_create(
+                username=username, defaults={"email": f"{username}@example.test"}
+            )
+            user.set_password(E2E_PASSWORD)
+            user.is_staff = username == E2E_UMPIRE_USERNAME
+            user.save()
+            user.profile.email_verified = True
+            user.profile.save()
+            player, _ = Player.objects.get_or_create(name=name)
+            player.user = user
+            player.club = club
+            player.save()
+            ClubMembership.objects.get_or_create(
+                club=club, user=user, defaults={"role": ClubRole.MEMBER}
+            )
+            players.append(player)
+
+        match = Match.all_objects.create(club=club, best_of=3, is_double=True)
+        services.set_match_sides(match, players[:2], players[2:4])
+        for n in (1, 2):
+            Game.objects.create(match=match, game_number=n, team1_score=11, team2_score=8)
+        for player in players[:2]:
+            MatchConfirmation.objects.get_or_create(match=match, player=player)
 
     def _seed_cups(self):
         """One running and one finished championship, and two open for entries.

@@ -1,0 +1,28 @@
+{% comment %}
+Count the winner's rating up to the number already on the page (KAN-182).
+Directly after that number, which `.is-finishing` keeps out of sight until the
+count starts, so it is never seen at its end first. Whatever happens, the
+server's own text is put back.
+{% endcomment %}
+<script>
+  (function (el) {
+    var page = el && el.closest('.is-finishing');
+    if (!page) return;
+    var final = el.textContent, from = Number(el.dataset.from), to = Number(final);
+    var start = 0, over = false;
+    function end() { over = true; el.textContent = final; }
+    function step(now) {
+      if (over) return;
+      start = start || now + 700;
+      var t = Math.max(0, (now - start) / 600);
+      if (t >= 1) return end();
+      el.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - t, 3)));
+      requestAnimationFrame(step);
+    }
+    if (!(to > from)) return;
+    setTimeout(end, 2000);
+    addEventListener('pagehide', end);
+    el.textContent = from;
+    requestAnimationFrame(step);
+  })(document.querySelector('[data-rating-count]'));
+</script>
