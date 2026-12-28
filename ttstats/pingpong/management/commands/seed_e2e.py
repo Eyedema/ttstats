@@ -551,8 +551,10 @@ class Command(BaseCommand):
         ada = member("Ada Rossi", "e2e-history-ada")
         bruno, chiara = member("Bruno Keller"), member("Chiara Lombardi")
         long, gone = member(E2E_LONG_NAME), member("Gone Player")
+        # Private: the clubs flag is off here, so the Cups specs would list it.
         cup, _ = Championship.all_objects.get_or_create(
-            club=club, name="Winter Cup", defaults={"start_date": date(2026, 1, 1)}
+            club=club, name="Winter Cup",
+            defaults={"start_date": date(2026, 1, 1), "is_public": False},
         )
 
         def play(day, side1, side2, *, score=(3, 1), confirm=True, **fields):
